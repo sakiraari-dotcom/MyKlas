@@ -1,0 +1,11 @@
+Options -Indexes
+DirectoryIndex index.php
+<FilesMatch "^(config|config\.example|lib)\.php$|\.(md|json|log)$">
+  Require all denied
+</FilesMatch>
+AddType application/octet-stream .exe
+# Paksa https
+RewriteEngine On
+RewriteCond %{HTTPS} off
+RewriteCond %{HTTP:X-Forwarded-Proto} !https
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
