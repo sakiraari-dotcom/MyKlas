@@ -1,0 +1,67 @@
+'use strict';
+// Pelayan pembangunan: jalankan MyKlas dalam pelayar biasa (tanpa Electron) untuk ujian UI.
+//   node scripts/devserver.js            → pangkalan data kosong
+//   MYKLAS_SEED=1 node scripts/devserver.js → dengan data contoh
+// UI dibina dahulu dengan `npm run build:renderer` (folder dist/).
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { open } = require('../src/core/db');
+const { LicenseService } = require('../src/core/license');
+const { createApi } = require('../src/core/api');
+const { ScanServer, lanAddresses } = require('../src/core/scan-server');
+const { parseStudents, exportXlsx } = require('../src/main/importer');
+const { seed } = require('../src/core/seed');
+
+const PORT = Number(process.env.PORT || 5180);
+const DIST = path.join(__dirname, '..', 'dist');
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'myklas-dev-'));
+const db = open(process.env.MYKLAS_DB || path.join(dataDir, 'dev.db'));
+const fakeNow = process.env.MYKLAS_NOW ? new Date(process.env.MYKLAS_NOW).getTime() : null;
+const now = () => (fakeNow ? fakeNow + (Date.now() - started) : Date.now());
+const started = Date.now();
+const license = new LicenseService({ db, now });
+const listeners = new Set();
+const emit = (type, payload) => { for (const l of listeners) l(type, payload); };
+const api = createApi({ db, license, paths: { dataDir }, emit, now: () => new Date(now()) });
+const scan = new ScanServer({ api, port: 18800, onEvent: emit });
+
+const SYS = {
+  config: () => ({ landingUrl: 'https://myklas.my', supportEmail: 'sakira.ari@gmail.com', driveConfigured: false, serviceConfigured: false, platform: 'web' }),
+  'scan.open': ({ exam_id, address }) => scan.openSession(exam_id, address || '127.0.0.1'),
+  'scan.close': ({ token }) => { scan.closeSession(token); return true; },
+  'scan.addresses': () => lanAddresses(),
+  parseStudents: ({ base64, name }) => parseStudents(Buffer.from(base64, 'base64'), name),
+  exportXlsxData: async ({ sheets }) => (await exportXlsx(sheets)).toString('base64'),
+  'drive.status': () => ({ configured: false, connected: false }),
+  'notify.apply': () => true, 'notify.test': () => true,
+};
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json' };
+
+http.createServer(async (req, res) => {
+  const u = new URL(req.url, 'http://x');
+  if (req.method === 'GET' && u.pathname === '/rpc/events') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    const l = (type, payload) => res.write(`data: ${JSON.stringify({ type, payload })}\n\n`);
+    listeners.add(l); req.on('close', () => listeners.delete(l)); return;
+  }
+  if (req.method === 'POST' && u.pathname.startsWith('/rpc/')) {
+    const chunks = []; for await (const c of req) chunks.push(c);
+    const { name, args } = JSON.parse(Buffer.concat(chunks).toString() || '{}');
+    let out;
+    try {
+      if (u.pathname === '/rpc/api') out = { ok: true, data: await api.call(name, args) };
+      else { if (!SYS[name]) throw new Error('Fungsi sistem tidak tersedia dalam mod pelayar'); out = { ok: true, data: await SYS[name](args || {}) }; }
+    } catch (e) { out = { ok: false, error: e.message, code: e.code || 'ralat' }; }
+    res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(out));
+  }
+  let f = path.join(DIST, decodeURIComponent(u.pathname));
+  if (!f.startsWith(DIST) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, 'index.html');
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' });
+  fs.createReadStream(f).pipe(res);
+}).listen(PORT, async () => {
+  if (process.env.MYKLAS_SEED) { await seed(api, { now: new Date(now()) }); console.log('Data contoh dimasukkan.'); }
+  console.log(`MyKlas (mod pelayar) di http://localhost:${PORT}`);
+});

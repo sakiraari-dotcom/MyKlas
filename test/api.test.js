@@ -107,7 +107,7 @@ test('Naik kelas: nombor dijana semula, data peribadi kekal, sandaran dibuat', a
   assert.strictEqual(st[0].matric, 'MK27-5B-01');
 });
 
-test('OMR hujung-ke-hujung: imbas → padan murid → markah', async () => {
+test('OMR hujung-ke-hujung: imbas → padan murid → markah', { skip: !!process.env.MYKLAS_SKIP_BROWSER_TESTS }, async () => {
   const { renderPng, distort, close } = require('./helpers/synth');
   const { api } = setup();
   await api.call('license.startTrial');

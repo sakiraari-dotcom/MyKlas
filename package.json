@@ -13,8 +13,7 @@
     "build:renderer": "vite build",
     "start": "electron .",
     "test": "node --test test/*.test.js",
-    "dist": "vite build && electron-builder --win --x64",
-    "postinstall": "electron-builder install-app-deps"
+    "dist": "vite build && electron-builder --win --x64"
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",
@@ -24,14 +23,72 @@
     "qrcode": "^1.5.4"
   },
   "devDependencies": {
+    "@fontsource/ibm-plex-mono": "^5.1.0",
+    "@fontsource/ibm-plex-sans": "^5.1.0",
+    "@fontsource/ibm-plex-serif": "^5.1.0",
     "@vitejs/plugin-react": "^4.3.3",
     "concurrently": "^10.0.6",
     "cross-env": "^10.1.0",
-    "electron": "^33.2.1",
-    "electron-builder": "^25.1.8",
+    "electron": "44.4.0",
+    "electron-builder": "26.17.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "vite": "^5.4.10",
     "wait-on": "^9.5.1"
+  },
+  "build": {
+    "appId": "my.myklas.app",
+    "productName": "MyKlas",
+    "copyright": "© 2026 MyKlas · Ts Abd Rahman",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "dist/**/*",
+      "build/icon.png",
+      "build/tray.png",
+      "config.json",
+      "package.json",
+      "!src/renderer/**/*"
+    ],
+    "extraMetadata": {
+      "main": "src/main/main.js"
+    },
+    "asarUnpack": [
+      "node_modules/better-sqlite3/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "MyKlas-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "MyKlas",
+      "language": "1086",
+      "installerLanguages": [
+        "ms_MY",
+        "en_US"
+      ],
+      "license": "build/license_ms.txt"
+    },
+    "npmRebuild": false,
+    "publish": null
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

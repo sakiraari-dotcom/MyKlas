@@ -1,0 +1,34 @@
+name: Bina MyKlas (Windows .exe)
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tulis config.json daripada rahsia repo
+        shell: bash
+        env:
+          MYKLAS_CONFIG_JSON: ${{ secrets.MYKLAS_CONFIG_JSON }}
+        run: |
+          if [ -n "$MYKLAS_CONFIG_JSON" ]; then echo "$MYKLAS_CONFIG_JSON" > config.json; else cp config.example.json config.json; fi
+      - run: node --test test/api.test.js
+        env:
+          MYKLAS_SKIP_BROWSER_TESTS: '1'
+      - run: npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyKlas-Setup
+          path: release/*.exe
+      - name: Terbit ke GitHub Releases (bila tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*.exe

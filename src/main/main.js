@@ -1,0 +1,201 @@
+'use strict';
+// Proses utama Electron untuk MyKlas.
+const { app, BrowserWindow, ipcMain, dialog, shell, Notification, Tray, Menu, nativeImage, powerMonitor } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const { open } = require('../core/db');
+const { LicenseService } = require('../core/license');
+const { createApi } = require('../core/api');
+const { ScanServer, lanAddresses } = require('../core/scan-server');
+const { parseStudents, exportXlsx } = require('./importer');
+const { DriveSync } = require('./drive');
+
+const DEV = !!process.env.MYKLAS_DEV;
+const ROOT = path.join(__dirname, '..', '..');
+const config = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8')); } catch { return {}; } })();
+
+if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+app.setAppUserModelId('my.myklas.app');
+
+let win = null, tray = null, quitting = false;
+const userData = app.getPath('userData');
+const dataDir = path.join(userData, 'data');
+const db = open(path.join(userData, 'myklas.db'));
+
+// Penanda kedua tarikh mula percubaan (di luar folder data utama) supaya pasang semula tidak memulakan semula percubaan.
+const markerFile = path.join(os.homedir(), '.myklas', 'p.dat');
+const marker = {
+  read: () => { try { return Buffer.from(fs.readFileSync(markerFile, 'utf8'), 'base64').toString(); } catch { return null; } },
+  write: (v) => { try { fs.mkdirSync(path.dirname(markerFile), { recursive: true }); fs.writeFileSync(markerFile, Buffer.from(String(v)).toString('base64')); } catch {} },
+};
+
+const license = new LicenseService({ db, serviceUrl: config.serviceUrl || '', marker, secret: config.keySecret || undefined });
+const emit = (type, payload) => { if (win && !win.isDestroyed()) win.webContents.send('event', type, payload); };
+const api = createApi({ db, license, paths: { dataDir, version: app.getVersion() }, emit });
+const scan = new ScanServer({ api, port: config.scanPort || 8765, onEvent: (t, p) => emit(t, p) });
+const drive = new DriveSync({ clientId: config.googleClientId, clientSecret: config.googleClientSecret, getS: api.getS, setS: api.setS, openExternal: (u) => shell.openExternal(u) });
+
+function createWindow() {
+  const hidden = process.argv.includes('--hidden');
+  win = new BrowserWindow({
+    width: 1440, height: 900, minWidth: 1100, minHeight: 700, show: false, backgroundColor: '#FAF8F3',
+    title: 'MyKlas', icon: path.join(ROOT, 'build', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+  });
+  win.removeMenu();
+  if (DEV) win.loadURL('http://localhost:5173'); else win.loadFile(path.join(ROOT, 'dist', 'index.html'));
+  win.once('ready-to-show', () => { if (!hidden) win.show(); });
+  win.on('close', (e) => {
+    const n = api.getS('notify', {});
+    if (!quitting && n.tray !== false) { e.preventDefault(); win.hide(); }
+  });
+  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://') && !url.startsWith('http://localhost:5173')) { e.preventDefault(); shell.openExternal(url); } });
+}
+
+function show(route) {
+  if (!win) createWindow();
+  win.show(); win.focus();
+  if (route) emit('navigate', route);
+}
+
+function createTray() {
+  const icon = nativeImage.createFromPath(path.join(ROOT, 'build', 'tray.png'));
+  tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon);
+  tray.setToolTip('MyKlas');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Buka MyKlas', click: () => show() },
+    { label: 'Peringatan', click: () => show('/peringatan') },
+    { type: 'separator' },
+    { label: 'Keluar', click: () => { quitting = true; app.quit(); } },
+  ]));
+  tray.on('click', () => show());
+}
+
+function applyLoginItem() {
+  const n = api.getS('notify', {});
+  if (process.platform === 'win32' || process.platform === 'darwin') app.setLoginItemSettings({ openAtLogin: n.start !== false, args: ['--hidden'] });
+}
+
+// ---------- Penjadual peringatan ----------
+function quiet(n) {
+  if (!n.quietFrom || !n.quietTo) return false;
+  const d = new Date(); const m = d.getHours() * 60 + d.getMinutes();
+  const t = (s) => { const [h, mm] = s.split(':').map(Number); return h * 60 + mm; };
+  const a = t(n.quietFrom), b = t(n.quietTo);
+  return a > b ? m >= a || m < b : m >= a && m < b;
+}
+async function tick() {
+  try {
+    const created = await api.call('reminders.tick');
+    const n = api.getS('notify', { win: true });
+    if (n.win === false || quiet(n) || !Notification.isSupported()) return;
+    for (const r of created) {
+      const note = new Notification({ title: r.title, body: r.body || 'MyKlas', silent: n.sound === false, icon: path.join(ROOT, 'build', 'icon.png') });
+      note.on('click', () => show('/peringatan'));
+      note.show();
+    }
+    const st = license.status();
+    if (st.mode === 'trial' && st.reminder) {
+      const key = `trialNotice:${st.daysLeft}`;
+      if (!api.getS(key, false)) { api.setS(key, true); new Notification({ title: 'Percubaan MyKlas hampir tamat', body: `${st.daysLeft} hari lagi. Beli lesen untuk terus menggunakan MyKlas.` }).show(); }
+    }
+  } catch (e) { /* lesen tamat dsb. */ }
+}
+
+async function onlineChores() {
+  try { await license.silentCheck(); } catch {}
+  if (config.serviceUrl) {
+    try {
+      const r = await (await fetch(config.serviceUrl + '?action=messages')).json();
+      if (r && r.items) await api.call('messages.store', { items: r.items });
+    } catch {}
+  }
+  try {
+    const st = drive.status();
+    const last = st.lastSync || 0;
+    if (st.connected && Date.now() - last > 20 * 3600 * 1000) {
+      const f = await api.call('backup.create', { label: 'auto' });
+      await drive.upload(f, 'Sandaran');
+      emit('drive', drive.status());
+    }
+  } catch {}
+}
+
+// ---------- IPC ----------
+ipcMain.handle('api', async (_e, name, args) => {
+  try { return { ok: true, data: await api.call(name, args) }; }
+  catch (err) { return { ok: false, error: err.message, code: err.code || 'ralat' }; }
+});
+
+const SYS = {
+  openExternal: ({ url }) => { if (/^(https?:|mailto:|whatsapp:)/.test(url)) shell.openExternal(url); return true; },
+  config: () => ({ landingUrl: config.landingUrl || 'https://myklas.my', supportEmail: 'sakira.ari@gmail.com', driveConfigured: drive.configured(), serviceConfigured: !!config.serviceUrl, platform: process.platform }),
+  openFile: async ({ filters, title }) => {
+    const r = await dialog.showOpenDialog(win, { title, properties: ['openFile'], filters });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const f = r.filePaths[0];
+    return { name: path.basename(f), path: f, base64: fs.readFileSync(f).toString('base64') };
+  },
+  saveFile: async ({ defaultPath, filters, base64, text }) => {
+    const r = await dialog.showSaveDialog(win, { defaultPath, filters });
+    if (r.canceled || !r.filePath) return null;
+    fs.writeFileSync(r.filePath, base64 != null ? Buffer.from(base64, 'base64') : text, base64 != null ? undefined : 'utf8');
+    return r.filePath;
+  },
+  parseStudents: async ({ base64, name }) => parseStudents(Buffer.from(base64, 'base64'), name),
+  exportXlsx: async ({ sheets, defaultPath }) => SYS.saveFile({ defaultPath, filters: [{ name: 'Excel', extensions: ['xlsx'] }], base64: (await exportXlsx(sheets)).toString('base64') }),
+  print: () => new Promise((resolve) => win.webContents.print({ printBackground: true }, (ok, reason) => resolve({ ok, reason }))),
+  pdf: async ({ defaultPath = 'MyKlas.pdf', pageSize = 'A4', landscape = false }) => {
+    const data = await win.webContents.printToPDF({ pageSize, landscape, printBackground: true, margins: { marginType: 'none' }, preferCSSPageSize: true });
+    return SYS.saveFile({ defaultPath, filters: [{ name: 'PDF', extensions: ['pdf'] }], base64: data.toString('base64') });
+  },
+  'scan.open': ({ exam_id, address }) => scan.openSession(exam_id, address),
+  'scan.close': ({ token }) => { scan.closeSession(token); return true; },
+  'scan.addresses': () => lanAddresses(),
+  revealFile: ({ file }) => { shell.showItemInFolder(file); return true; },
+  backupToFolder: async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Pilih folder sandaran (cth. pemacu USB)', properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    return api.call('backup.create', { label: 'manual', dir: r.filePaths[0] });
+  },
+  restoreBackup: async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Pilih fail sandaran MyKlas (.mkb)', properties: ['openFile'], filters: [{ name: 'Sandaran MyKlas', extensions: ['mkb'] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    await api.call('backup.create', { label: 'sebelum-pulih' });
+    db.close();
+    fs.copyFileSync(r.filePaths[0], path.join(userData, 'myklas.db'));
+    for (const ext of ['-wal', '-shm']) { try { fs.unlinkSync(path.join(userData, 'myklas.db' + ext)); } catch {} }
+    app.relaunch(); quitting = true; app.exit(0);
+    return true;
+  },
+  'notify.apply': () => { applyLoginItem(); return true; },
+  'notify.test': () => { new Notification({ title: 'MyKlas · Notifikasi ujian', body: 'Notifikasi berfungsi. Peringatan acara & waktu mengajar akan muncul begini.' }).show(); return true; },
+  'drive.status': () => drive.status(),
+  'drive.connect': () => drive.connect(),
+  'drive.disconnect': () => drive.disconnect(),
+  'drive.syncNow': async () => { const f = await api.call('backup.create', { label: 'manual' }); await drive.upload(f, 'Sandaran'); return drive.status(); },
+  'drive.uploadPdf': async ({ base64, name, folder = 'OPR' }) => {
+    const f = path.join(os.tmpdir(), name); fs.writeFileSync(f, Buffer.from(base64, 'base64'));
+    return drive.upload(f, folder, 'application/pdf');
+  },
+  pdfBase64: async ({ pageSize = 'A4', landscape = false }) => (await win.webContents.printToPDF({ pageSize, landscape, printBackground: true, margins: { marginType: 'none' }, preferCSSPageSize: true })).toString('base64'),
+  quit: () => { quitting = true; app.quit(); return true; },
+};
+ipcMain.handle('sys', async (_e, name, args) => {
+  try { if (!SYS[name]) throw new Error('Fungsi sistem tidak dikenali'); return { ok: true, data: await SYS[name](args || {}) }; }
+  catch (err) { return { ok: false, error: err.message }; }
+});
+
+app.on('second-instance', () => show());
+app.on('before-quit', () => { quitting = true; scan.stop(); });
+app.whenReady().then(() => {
+  createWindow();
+  createTray();
+  applyLoginItem();
+  setInterval(tick, 60 * 1000); setTimeout(tick, 8000);
+  setTimeout(onlineChores, 15000); setInterval(onlineChores, 6 * 3600 * 1000);
+  powerMonitor.on('resume', () => { tick(); onlineChores(); });
+});
+app.on('window-all-closed', (e) => { if (process.platform !== 'darwin' && quitting) app.quit(); });

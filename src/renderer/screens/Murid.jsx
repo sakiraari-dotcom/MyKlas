@@ -1,0 +1,147 @@
+import React, { useEffect, useState } from 'react';
+import { api, sys, Avatar, Btn, Card, ClassPicker, Empty, Field, Icon, Modal, Page, useApp, useData, Loading, fmtDate } from '../ui';
+
+export default function Murid({ query }) {
+  const app = useApp();
+  const classes = useData(() => api('classes.list'), []);
+  const [cid, setCid] = useState(query.class ? Number(query.class) : null);
+  const [open, setOpen] = useState(query.student ? Number(query.student) : null);
+  const [adding, setAdding] = useState(false);
+  const [newClass, setNewClass] = useState(false);
+  const [filter, setFilter] = useState('');
+  useEffect(() => { if (!cid && classes.data && classes.data[0]) setCid(classes.data[0].id); }, [classes.data, cid]);
+  const list = useData(() => (cid ? api('students.list', { class_id: cid }) : Promise.resolve([])), [cid]);
+  const cls = classes.data && classes.data.find((c) => c.id === cid);
+
+  const doImport = async () => {
+    const f = await sys('openFile', { title: 'Import senarai murid', filters: [{ name: 'Excel / CSV', extensions: ['xlsx', 'csv'] }] });
+    if (!f) return;
+    try {
+      const rows = await sys('parseStudents', { base64: f.base64, name: f.name });
+      const r = await api('students.import', { class_id: cid, rows });
+      app.toast(`${r.added} murid diimport${r.skipped ? `, ${r.skipped} sudah wujud` : ''}`); list.reload(); classes.reload();
+    } catch (e) { app.fail(e); }
+  };
+  const exportXlsx = async () => {
+    const rows = (list.data || []).map((s) => ({ Bil: s.no, Nama: s.name, 'No. Matrik': s.matric, Jantina: s.gender || '', Penjaga: s.guardian_name || '', Telefon: s.guardian_phone || '', Bintang: s.stars }));
+    await sys('exportXlsx', { sheets: [{ name: cls.name, rows }], defaultPath: `Murid ${cls.name}.xlsx` });
+  };
+  const renumber = async () => {
+    if (!confirm('Susun semula nombor kelas ikut abjad? Ini hanya dibenarkan sebelum ada keputusan OMR.')) return;
+    try { await api('students.renumber', { class_id: cid }); list.reload(); app.toast('Nombor disusun semula ikut abjad'); } catch (e) { app.fail(e); }
+  };
+  const shown = (list.data || []).filter((s) => !filter || s.name.toLowerCase().includes(filter.toLowerCase()));
+
+  return (
+    <Page title="Murid & Kelas" crumb={cls ? `${cls.name} · ${cls.n} murid · Sesi ${cls.session_year}` : 'Urus kelas dan senarai murid'}
+      actions={<>
+        <ClassPicker classes={classes.data} value={cid} onChange={setCid} />
+        <Btn icon="plus" onClick={() => setNewClass(true)}>Kelas baharu</Btn>
+        {cid && <><Btn icon="upload" onClick={doImport}>Import Excel/CSV</Btn><Btn kind="primary" icon="plus" onClick={() => setAdding(true)}>Tambah murid</Btn></>}
+      </>}>
+      {classes.data && !classes.data.length ? (
+        <Card><Empty title="Belum ada kelas" action={<Btn kind="primary" onClick={() => setNewClass(true)}>Cipta kelas pertama</Btn>}>Cipta kelas (cth. "4 Bestari"), kemudian import senarai murid daripada Excel.</Empty></Card>
+      ) : (
+        <Card title={cls ? `Senarai murid ${cls.name}` : 'Senarai murid'} pad={false} actions={cid && <>
+          <input className="inp" style={{ width: 200, minHeight: 34 }} placeholder="Tapis nama…" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Tapis nama" />
+          <Btn size="sm" onClick={exportXlsx} icon="down">Eksport Excel</Btn><Btn size="sm" onClick={renumber}>Susun nombor ikut abjad</Btn>
+          <a className="btn sm" href={`#/kad?class=${cid}`}>Jana kad matrik</a>
+        </>}>
+          {!list.data ? <Loading /> : !list.data.length ? <Empty title="Kelas ini belum ada murid" action={<Btn onClick={doImport} icon="upload">Import daripada Excel</Btn>}>Fail Excel/CSV dengan lajur Nama (dan pilihan: Jantina, Penjaga, Telefon). Nombor kelas diberi ikut abjad dan dikunci untuk sesi ini.</Empty> : (
+            <div className="tw"><table className="t">
+              <thead><tr><th>No.</th><th>Nama</th><th>No. Matrik</th><th>Penjaga</th><th>Telefon</th><th style={{ textAlign: 'right' }}>Bintang</th></tr></thead>
+              <tbody>{shown.map((s) => (
+                <tr key={s.id} onClick={() => setOpen(s.id)} style={{ cursor: 'pointer' }}>
+                  <td className="mono" style={{ fontWeight: 600 }}>{String(s.no).padStart(2, '0')}</td>
+                  <td><span className="row" style={{ flexWrap: 'nowrap', gap: 10 }}><Avatar initials={s.initials} /><b style={{ fontWeight: 600 }}>{s.name}</b>{s.remedial && <span className="badge dark">PEMULIHAN</span>}</span></td>
+                  <td className="mono">{s.matric}</td><td>{s.guardian_name || '—'}</td><td className="mono">{s.guardian_phone || '—'}</td>
+                  <td className="mono" style={{ textAlign: 'right' }}>{s.stars}</td>
+                </tr>))}
+              </tbody></table></div>
+          )}
+        </Card>
+      )}
+      <div className="note">Nombor kelas = Nombor murid pada borang OMR. Nombor dikunci dalam satu sesi; murid baharu menerima nombor seterusnya supaya nombor murid lain tidak berubah. Data disimpan dalam komputer ini sahaja.</div>
+      {adding && <StudentForm class_id={cid} onClose={() => setAdding(false)} onSaved={() => { list.reload(); classes.reload(); }} />}
+      {newClass && <NewClass onClose={() => setNewClass(false)} onSaved={(id) => { classes.reload(); setCid(id); }} />}
+      {open && <Profile id={open} onClose={() => setOpen(null)} onChanged={() => list.reload()} />}
+    </Page>
+  );
+}
+
+function NewClass({ onClose, onSaved }) {
+  const app = useApp();
+  const [name, setName] = useState('');
+  const save = async () => { try { const r = await api('classes.add', { name }); onSaved(r.id); onClose(); } catch (e) { app.fail(e); } };
+  return (
+    <Modal title="Kelas baharu" onClose={onClose} footer={<><Btn onClick={onClose}>Batal</Btn><Btn kind="primary" onClick={save} disabled={!name.trim()}>Cipta kelas</Btn></>}>
+      <Field label="Nama kelas" hint="Contoh: 4 Bestari, 5 Cemerlang, Tingkatan 2 Amanah"><input className="inp" autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && save()} /></Field>
+    </Modal>
+  );
+}
+
+function StudentForm({ class_id, student, onClose, onSaved }) {
+  const app = useApp();
+  const [f, setF] = useState(student || { name: '', gender: '', guardian_name: '', guardian_phone: '', notes: '' });
+  const [err, setErr] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const save = async () => {
+    if (!f.name.trim()) { setErr(true); return; }
+    try { if (student) await api('students.update', { id: student.id, ...f }); else await api('students.add', { class_id, ...f }); onSaved(); onClose(); } catch (e) { app.fail(e); }
+  };
+  return (
+    <Modal title={student ? 'Kemas kini murid' : 'Tambah murid'} onClose={onClose} footer={<><Btn onClick={onClose}>Batal</Btn><Btn kind="primary" onClick={save}>Simpan</Btn></>}>
+      <Field label="Nama penuh *" error={err && !f.name.trim() ? 'Sila isi nama murid.' : null}><input className="inp" autoFocus value={f.name} onChange={set('name')} /></Field>
+      <div className="grid g2" style={{ gap: 12 }}>
+        <Field label="Jantina"><select className="inp" value={f.gender || ''} onChange={set('gender')}><option value="">—</option><option value="L">Lelaki</option><option value="P">Perempuan</option></select></Field>
+        <Field label="Nama penjaga"><input className="inp" value={f.guardian_name || ''} onChange={set('guardian_name')} /></Field>
+        <Field label="No. telefon penjaga" hint="Untuk menghantar laporan melalui WhatsApp"><input className="inp" value={f.guardian_phone || ''} onChange={set('guardian_phone')} placeholder="01X-XXX XXXX" /></Field>
+      </div>
+      <Field label="Catatan guru"><textarea className="inp" rows={2} value={f.notes || ''} onChange={set('notes')} /></Field>
+    </Modal>
+  );
+}
+
+function Profile({ id, onClose, onChanged }) {
+  const app = useApp();
+  const { data: s, reload } = useData(() => api('students.get', { id }), [id]);
+  const [photo, setPhoto] = useState(null);
+  const [edit, setEdit] = useState(false);
+  useEffect(() => { api('students.photoData', { id }).then(setPhoto); }, [id]);
+  const pickPhoto = async () => {
+    const f = await sys('openFile', { title: 'Pilih gambar murid', filters: [{ name: 'Gambar', extensions: ['jpg', 'jpeg', 'png'] }] });
+    if (!f) return;
+    const ext = /png$/i.test(f.name) ? 'png' : 'jpeg';
+    await api('students.setPhoto', { id, dataUrl: `data:image/${ext};base64,${f.base64}` });
+    setPhoto(await api('students.photoData', { id }));
+  };
+  const remove = async () => { if (!confirm(`Keluarkan ${s.name} daripada kelas? Rekod lama disimpan dalam arkib.`)) return; await api('students.remove', { id }); onChanged(); onClose(); };
+  if (!s) return null;
+  return (
+    <Modal wide title={s.name} sub={`${s.class_name} · Bil. ${String(s.no).padStart(2, '0')} · ${s.matric}`} onClose={onClose}
+      footer={<><Btn kind="danger" onClick={remove} icon="trash">Keluarkan murid</Btn><div className="row"><Btn onClick={() => setEdit(true)} icon="edit">Kemas kini</Btn><a className="btn gold" href={`#/bintang?class=${s.class_id}&student=${s.id}`} onClick={onClose}>+ Bintang</a></div></>}>
+      <div className="row" style={{ alignItems: 'flex-start', gap: 20 }}>
+        <div className="col" style={{ alignItems: 'center', gap: 8 }}>
+          {photo ? <img src={photo} alt={`Gambar ${s.name}`} style={{ width: 96, height: 128, objectFit: 'cover', borderRadius: 8 }} /> : <div style={{ width: 96, height: 128, borderRadius: 8, background: 'var(--gold-t)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 28, fontWeight: 700, color: 'var(--gold-d)' }}>{s.initials}</div>}
+          <Btn size="sm" onClick={pickPhoto}>{photo ? 'Tukar gambar' : 'Tambah gambar'}</Btn>
+        </div>
+        <div className="grid g3" style={{ flex: 1, gap: 12 }}>
+          <div className="card stat"><span className="k">Bintang</span><span className="v">{s.starTotal}</span></div>
+          <div className="card stat"><span className="k">Purata PBD</span><span className="v">{s.pbd.length ? (s.pbd.reduce((a, b) => a + b.tp, 0) / s.pbd.length).toFixed(1) : '—'}</span></div>
+          <div className="card stat"><span className="k">Peperiksaan</span><span className="v">{s.exams.length}</span></div>
+          <div className="col" style={{ gap: 4, gridColumn: '1 / -1', fontSize: 13.5 }}>
+            <span><b>Penjaga:</b> {s.guardian_name || '—'} · {s.guardian_phone || '—'}</span>
+            {s.remedial && <span><span className="badge dark">PEMULIHAN · {s.remedial}</span> {s.remedial_note}</span>}
+            {s.notes && <span><b>Catatan:</b> {s.notes}</span>}
+            {s.history.length > 1 && <span style={{ color: 'var(--mut)' }}>Sejarah kelas: {s.history.map((h) => `${h.session_year} ${h.class_name} (${h.no})`).join(' → ')}</span>}
+          </div>
+        </div>
+      </div>
+      <div className="grid g2">
+        <Card title="Bintang terkini" pad={false}>{s.starLog.slice(0, 8).map((x) => <div key={x.id} className="row between" style={{ padding: '8px 18px', borderTop: '1px solid var(--line-3)' }}><span>{x.category}</span><span style={{ color: 'var(--mut)', fontSize: 12 }}>{fmtDate(x.date)} · +{x.count}</span></div>)}{!s.starLog.length && <Empty title="Belum ada bintang" />}</Card>
+        <Card title="Keputusan peperiksaan" pad={false}>{s.exams.map((x, i) => <div key={i} className="row between" style={{ padding: '8px 18px', borderTop: '1px solid var(--line-3)' }}><span>{x.name}</span><span className="mono">{x.percent != null ? `${x.percent}%` : x.score}</span></div>)}{!s.exams.length && <Empty title="Belum ada keputusan" />}</Card>
+      </div>
+      {edit && <StudentForm student={s} onClose={() => setEdit(false)} onSaved={() => { reload(); onChanged(); }} />}
+    </Modal>
+  );
+}
