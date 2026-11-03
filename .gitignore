@@ -8,3 +8,5 @@ release/
 .DS_Store
 config.json
 .myklas-data/
+*.bundle
+MyKlas-kod.zip
