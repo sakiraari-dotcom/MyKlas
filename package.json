@@ -12,7 +12,7 @@
     "dev:web": "node scripts/devserver.js",
     "build:renderer": "vite build",
     "start": "electron .",
-    "test": "node --test test/",
+    "test": "node --test test/*.test.js",
     "dist": "vite build && electron-builder --win --x64",
     "postinstall": "electron-builder install-app-deps"
   },
