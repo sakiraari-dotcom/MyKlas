@@ -1,0 +1,181 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const os = require('os');
+const path = require('path');
+const fs = require('fs');
+const { open } = require('../src/core/db');
+const { LicenseService, makeKey, parseKey } = require('../src/core/license');
+const { createApi } = require('../src/core/api');
+
+function setup({ clock } = {}) {
+  const db = open(':memory:');
+  let t = clock || new Date('2026-11-03T09:00:00').getTime();
+  const now = () => t;
+  let marker = null;
+  const license = new LicenseService({ db, now, marker: { read: () => marker, write: (v) => { marker = v; } } });
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'myklas-'));
+  const api = createApi({ db, license, paths: { dataDir }, now: () => new Date(t) });
+  return { db, api, license, advance: (days) => { t += days * 864e5; }, getMarker: () => marker };
+}
+
+test('Key: format, semakan & pakej dikesan tanpa internet', () => {
+  const a = makeKey(127, 'A'), b = makeKey(128, 'B');
+  assert.match(a, /^DSMK-000127-[A-Z0-9]{4}$/);
+  assert.deepStrictEqual(parseKey(a).pkg, 'advance');
+  assert.deepStrictEqual(parseKey(b).pkg, 'basic');
+  assert.strictEqual(parseKey('ABCD-000127-AAAA').reason, 'awalan');
+  assert.strictEqual(parseKey('DSMK-12').reason, 'format');
+  assert.strictEqual(parseKey(a.slice(0, -1) + (a.endsWith('A') ? 'B' : 'A')).reason, 'semakan');
+});
+
+test('Percubaan 60 hari: semua ciri dibuka, peringatan, tamat → kunci penuh', async () => {
+  const { api, advance, license } = setup();
+  let st = await api.call('license.startTrial');
+  assert.strictEqual(st.mode, 'trial'); assert.strictEqual(st.daysLeft, 60);
+  assert.strictEqual(st.can.kelasSaya, true); assert.strictEqual(st.can.app, true);
+  advance(46); st = license.status(); assert.strictEqual(st.daysLeft, 14); assert.strictEqual(st.reminder, true);
+  advance(14); st = license.status(); assert.strictEqual(st.mode, 'expired'); assert.strictEqual(st.can.app, false);
+  await assert.rejects(api.call('classes.add', { name: '4 Bestari' }).then(() => api.call('dashboard.summary')).then(() => api.call('omr.process', { exam_id: 1, image: Buffer.alloc(1) })), /Lesen/);
+  const r = await api.call('license.activate', { key: makeKey(5, 'A') });
+  assert.ok(r.ok); st = license.status(); assert.strictEqual(st.mode, 'active'); assert.strictEqual(st.pkg, 'advance');
+});
+
+test('Pasang semula tidak memulakan semula percubaan', async () => {
+  const { api, advance, getMarker } = setup();
+  await api.call('license.startTrial');
+  const first = getMarker();
+  advance(30);
+  // DB baharu (pasang semula) tetapi penanda kedua kekal
+  const db2 = open(':memory:');
+  const L2 = new LicenseService({ db: db2, now: () => Number(first) + 30 * 864e5, marker: { read: () => first, write: () => {} } });
+  const st = await L2.startTrial();
+  assert.strictEqual(st.daysLeft, 30);
+});
+
+test('Jam dimundurkan tidak memanjangkan percubaan', async () => {
+  const { license, advance } = setup();
+  await license.startTrial();
+  advance(50); license.touch();
+  advance(-40);
+  const st = license.status();
+  assert.ok(st.clockTampered);
+  assert.ok(st.daysLeft <= 11, `daysLeft ${st.daysLeft}`);
+});
+
+test('Basic: ciri Advance dikunci, had OMR', async () => {
+  const { api, license } = setup();
+  await license.activate(makeKey(9, 'B'));
+  const st = license.status();
+  assert.strictEqual(st.pkg, 'basic'); assert.strictEqual(st.can.kelasSaya, false); assert.strictEqual(st.can.omrMonthlyLimit, 3);
+  const { id: cid } = await api.call('classes.add', { name: '4 Bestari' });
+  await api.call('roles.add', { cat: 'tugas', name: 'Guru Kelas', class_id: cid });
+  await assert.rejects(api.call('fees.list', { class_id: cid }), /Advance/);
+  await assert.rejects(api.call('settings.set', { key: 'theme', value: 'malam-gelap' }), /Advance/);
+});
+
+test('Kelas, murid, import, nombor & carian', async () => {
+  const { api } = setup();
+  await api.call('license.startTrial');
+  const { id: cid } = await api.call('classes.add', { name: '4 Bestari' });
+  await assert.rejects(api.call('classes.add', { name: '4 Bestari' }), /sudah wujud/);
+  const r = await api.call('students.import', { class_id: cid, rows: [{ name: 'Lim Zhi Hao' }, { name: 'Ahmad Firdaus bin Zainal' }, { name: '  Chong   Jia Hui ' }, { name: '' }] });
+  assert.deepStrictEqual(r, { added: 3, skipped: 0 });
+  const list = await api.call('students.list', { class_id: cid });
+  assert.deepStrictEqual(list.map((s) => [s.no, s.name]), [[1, 'Ahmad Firdaus bin Zainal'], [2, 'Chong Jia Hui'], [3, 'Lim Zhi Hao']]);
+  assert.strictEqual(list[0].matric, 'MK26-4B-01');
+  const again = await api.call('students.import', { class_id: cid, rows: [{ name: 'lim zhi hao' }, { name: 'Darshan a/l Ravi' }] });
+  assert.deepStrictEqual(again, { added: 1, skipped: 1 });
+  const s = await api.call('students.search', { q: 'jia' });
+  assert.strictEqual(s[0].name, 'Chong Jia Hui');
+  assert.strictEqual((await api.call('students.list', { class_id: cid })).find((x) => x.name.startsWith('Darshan')).no, 4);
+});
+
+test('Naik kelas: nombor dijana semula, data peribadi kekal, sandaran dibuat', async () => {
+  const { api } = setup();
+  await api.call('license.startTrial');
+  const { id: cid } = await api.call('classes.add', { name: '4 Bestari' });
+  await api.call('students.import', { class_id: cid, rows: [{ name: 'Zara', guardian_phone: '0123456789' }, { name: 'Ali' }] });
+  const res = await api.call('promote.run', { mapping: [{ from: cid, to: '5 Bestari' }] });
+  assert.strictEqual(res.students, 2); assert.ok(fs.existsSync(res.backup));
+  const boot = await api.call('app.bootstrap');
+  assert.strictEqual(boot.sessionYear, 2027);
+  const cls = await api.call('classes.list');
+  assert.deepStrictEqual(cls.map((c) => c.name), ['5 Bestari']);
+  const st = await api.call('students.list', { class_id: cls[0].id });
+  assert.strictEqual(st.find((x) => x.name === 'Zara').guardian_phone, '0123456789');
+  assert.strictEqual(st[0].matric, 'MK27-5B-01');
+});
+
+test('OMR hujung-ke-hujung: imbas → padan murid → markah', async () => {
+  const { renderPng, distort, close } = require('./helpers/synth');
+  const { api } = setup();
+  await api.call('license.startTrial');
+  const { id: cid } = await api.call('classes.add', { name: '4 Bestari' });
+  await api.call('students.import', { class_id: cid, rows: Array.from({ length: 12 }, (_, i) => ({ name: `Murid ${String.fromCharCode(65 + i)}` })) });
+  const { id: eid } = await api.call('exams.add', { name: 'Ujian 1', class_id: cid, questions: 20 });
+  const key = Array.from({ length: 20 }, (_, i) => 'ABCD'[i % 4]);
+  await api.call('exams.setKey', { id: eid, key });
+  const answers = key.slice(); answers[0] = 'B'; answers[5] = 'D';
+  const png = await renderPng({ questions: 20, fill: { no: 7, answers } });
+  const res = await api.call('omr.process', { exam_id: eid, image: distort(png, { seed: 4 }) });
+  await close();
+  assert.ok(res.ok, res.error);
+  assert.strictEqual(res.student.no, 7);
+  assert.strictEqual(res.score, 18); assert.strictEqual(res.percent, 90);
+  const ia = await api.call('exams.itemAnalysis', { id: eid });
+  assert.strictEqual(ia.items[0].wrongPct, 100);
+  // Ubah skema → markah dikira semula
+  key[0] = 'B'; await api.call('exams.setKey', { id: eid, key });
+  const rr = await api.call('exams.results', { id: eid });
+  assert.strictEqual(rr.rows.find((r) => r.student.no === 7).result.score, 19);
+});
+
+test('Yuran & resit: hanya guru kelas, nombor berturutan, perkataan', async () => {
+  const { api } = setup();
+  await api.call('license.startTrial');
+  const { id: cid } = await api.call('classes.add', { name: '4 Bestari' });
+  const { id: other } = await api.call('classes.add', { name: '4 Dinamik' });
+  await api.call('students.import', { class_id: cid, rows: [{ name: 'Ali' }, { name: 'Bala' }] });
+  await assert.rejects(api.call('fees.list', { class_id: cid }), /guru kelas/);
+  await api.call('roles.add', { cat: 'tugas', name: 'Guru Kelas', class_id: cid });
+  await assert.rejects(api.call('fees.list', { class_id: other }), /guru kelas/);
+  const fees = await api.call('fees.save', { class_id: cid, fees: [{ name: 'Yuran PIBG', amount: 50 }, { name: 'Buku Latihan', amount: 35.5 }] });
+  const [ali] = await api.call('students.list', { class_id: cid });
+  const p = await api.call('fees.pay', { class_id: cid, student_id: ali.id, fee_ids: fees.map((f) => f.id), method: 'Tunai' });
+  assert.strictEqual(p.receipt.no, '4B/2026/0001');
+  assert.strictEqual(p.receipt.total, 85.5);
+  assert.strictEqual(p.receipt.words, 'Lapan puluh lima dan sen lima puluh');
+  await assert.rejects(api.call('fees.pay', { class_id: cid, student_id: ali.id, fee_ids: [fees[0].id] }), /sudah dibayar/);
+  const g = await api.call('fees.grid', { class_id: cid });
+  assert.strictEqual(g.collected, 85.5); assert.strictEqual(g.outstanding, 85.5); assert.strictEqual(g.owing, 1);
+  await api.call('settings.set', { key: 'receiptMode', value: 'never' });
+  const [, bala] = await api.call('students.list', { class_id: cid });
+  const p2 = await api.call('fees.pay', { class_id: cid, student_id: bala.id, fee_ids: [fees[0].id] });
+  assert.strictEqual(p2.receipt, null);
+});
+
+test('Minit: tindakan bertarikh menjadi acara & dibawa ke minit seterusnya', async () => {
+  const { api } = setup();
+  await api.call('license.startTrial');
+  const { id: rid } = await api.call('roles.add', { cat: 'tugas', name: 'Ketua Panitia', post: null });
+  const draft = await api.call('minutes.new', { role_id: rid });
+  assert.strictEqual(draft.bil, '1/2026');
+  draft.data.items = [{ t: 'Semak soalan UASA', d: 'Siap sebelum 10 Nov', who: 'Cikgu Lee', due: '2026-11-10', remind: true, done: false }];
+  const { id } = await api.call('minutes.save', { ...draft, status: 'Disahkan' });
+  const ev = await api.call('events.list', {});
+  assert.ok(ev.some((e) => e.source === `minit:${id}` && e.date === '2026-11-10'));
+  const next = await api.call('minutes.new', { role_id: rid });
+  assert.strictEqual(next.bil, '2/2026');
+  assert.strictEqual(next.data.carry[0].t, 'Semak soalan UASA');
+});
+
+test('Peringatan: acara esok menjana peringatan sekali sahaja', async () => {
+  const { api } = setup({ clock: new Date('2026-11-02T08:00:00').getTime() });
+  await api.call('license.startTrial');
+  await api.call('events.add', { title: 'Mesyuarat Panitia Sains', type: 'Mesyuarat', date: '2026-11-03', time: '14:30', remind_days: 1 });
+  const a = await api.call('reminders.tick');
+  const b = await api.call('reminders.tick');
+  assert.strictEqual(a.length, 1); assert.strictEqual(b.length, 0);
+  assert.match(a[0].title, /esok/);
+});
