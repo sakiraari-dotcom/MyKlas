@@ -1,0 +1,37 @@
+{
+  "name": "myklas",
+  "productName": "MyKlas",
+  "version": "1.0.0",
+  "description": "MyKlas — Sistem Pengurusan Guru",
+  "author": "Ts Abd Rahman <sakira.ari@gmail.com>",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "src/main/main.js",
+  "scripts": {
+    "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env MYKLAS_DEV=1 electron .\"",
+    "dev:web": "node scripts/devserver.js",
+    "build:renderer": "vite build",
+    "start": "electron .",
+    "test": "node --test test/",
+    "dist": "vite build && electron-builder --win --x64",
+    "postinstall": "electron-builder install-app-deps"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.0.3",
+    "exceljs": "^4.4.0",
+    "jpeg-js": "^0.4.4",
+    "pngjs": "^7.0.0",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.3",
+    "concurrently": "^10.0.6",
+    "cross-env": "^10.1.0",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "vite": "^5.4.10",
+    "wait-on": "^9.5.1"
+  }
+}
