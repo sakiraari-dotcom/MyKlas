@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { api, sys, Btn, Card, Empty, Page, useApp, useData, fmtDate } from '../ui';
+import { api, sys, Btn, Card, Empty, Page, useApp, useData, fmtDate, localDay } from '../ui';
 import { KindTag, kindOf } from './MesejPaparan';
 
 export default function Mesej() {
@@ -17,7 +17,7 @@ export default function Mesej() {
         <Card pad={false}>
           {(list.data || []).map((m) => <button key={m.id} onClick={() => pick(m)} className="col" style={{ width: '100%', gap: 2, padding: '10px 18px', border: 0, borderTop: '1px solid var(--line-3)', background: m.id === open ? 'var(--gold-tt)' : 'transparent', cursor: 'pointer', textAlign: 'left', color: 'var(--ink)' }}>
             <span className="row between" style={{ width: '100%' }}><b style={{ fontWeight: m.read ? 500 : 700 }}>{!m.read && '● '}{m.title}</b><KindTag kind={m.kind} /></span>
-            <span style={{ fontSize: 12, color: 'var(--mut)' }}>{fmtDate(String(m.received_at).slice(0, 10))}</span>
+            <span style={{ fontSize: 12, color: 'var(--mut)' }}>{fmtDate(localDay(m.received_at))}</span>
           </button>)}
           {list.data && !list.data.length && <Empty title="Tiada mesej">Mesej daripada pembangun akan muncul di sini.</Empty>}
         </Card>

@@ -1,14 +1,15 @@
 import { MessageBanners } from './MesejPaparan';
 import React from 'react';
-import { api, Btn, Card, Icon, Page, Stat, useApp, useData, fmtDate, monShort, Loading, Empty } from '../ui';
+import { api, Btn, Card, Icon, Page, Stat, useApp, useData, useLiveRefresh, fmtDate, todayIso, monShort, Loading, Empty } from '../ui';
 
 export default function Dashboard() {
   const app = useApp();
-  const { data: d } = useData(() => api('dashboard.summary'), []);
+  const { data: d, reload } = useData(() => api('dashboard.summary'), []);
+  useLiveRefresh(reload, 30000);
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'Selamat pagi' : hour < 15 ? 'Selamat tengah hari' : hour < 19 ? 'Selamat petang' : 'Selamat malam';
   return (
-    <Page title="Papan Pemuka" crumb={`${greet}, ${app.profile?.nick || 'cikgu'} · ${fmtDate(new Date().toISOString(), { day: true, long: true })}`}
+    <Page title="Papan Pemuka" crumb={`${greet}, ${app.profile?.nick || 'cikgu'} · ${fmtDate(todayIso(), { day: true, long: true })}`}
       actions={<><Btn icon="star" onClick={() => (window.location.hash = '/bintang')}>Beri bintang</Btn><Btn kind="primary" icon="scan" onClick={() => (window.location.hash = '/peperiksaan')}>Imbas OMR</Btn></>}>
       <MessageBanners />
       {!d ? <Loading /> : <>

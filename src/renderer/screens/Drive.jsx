@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api, sys, Btn, Card, Empty, Modal, Page, Locked, useApp, useData, fmtDate } from '../ui';
+import { api, sys, Btn, Card, Empty, Modal, Page, Locked, useApp, useData, fmtDate, localDay } from '../ui';
 import { onEvent } from '../bridge';
 
 // Ikut mockup "Sync Google Drive" (Drive.dc.html): belum disambung → kebenaran → tersambung.
@@ -153,7 +153,7 @@ export default function Drive() {
         </Card>
         <Card title="Sandaran dalam komputer ini" pad={false}>
           {(backups.data || []).length ? <table className="t"><thead><tr><th>Fail</th><th>Tarikh</th><th>Saiz</th><th /></tr></thead>
-            <tbody>{backups.data.slice(0, 8).map((b) => <tr key={b.file}><td className="mono" style={{ fontSize: 12 }}>{b.name}</td><td>{fmtDate(String(b.mtime).slice(0, 10))}</td><td className="mono">{(b.size / 1024).toFixed(0)} KB</td><td style={{ textAlign: 'right' }}><Btn size="sm" kind="ghost" onClick={() => sys('revealFile', { file: b.file })}>Tunjuk</Btn></td></tr>)}</tbody></table>
+            <tbody>{backups.data.slice(0, 8).map((b) => <tr key={b.file}><td className="mono" style={{ fontSize: 12 }}>{b.name}</td><td>{fmtDate(localDay(b.mtime))}</td><td className="mono">{(b.size / 1024).toFixed(0)} KB</td><td style={{ textAlign: 'right' }}><Btn size="sm" kind="ghost" onClick={() => sys('revealFile', { file: b.file })}>Tunjuk</Btn></td></tr>)}</tbody></table>
             : <Empty title="Belum ada sandaran" />}
         </Card>
       </div>

@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { api, sys } from './bridge';
+import { api, sys, onEvent } from './bridge';
 
 // ---------- Ikon ----------
 const P = {
@@ -172,10 +172,35 @@ export function Locked({ feature, title, desc }) {
 
 // ---------- Utiliti ----------
 export const pad2 = (n) => String(n).padStart(2, '0');
-export const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+export const todayIso = (d = new Date()) => { d = new Date(d); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
 const MON = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
 const MONL = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
 const DAYS = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
+/**
+ * Muat semula paparan secara berkala dan bila komputer bangun daripada tidur / tetingkap dibuka semula,
+ * supaya maklumat "hari ini" (waktu semasa, seterusnya, tarikh) tidak membeku pada waktu lama.
+ */
+/** Tarikh tempatan (YYYY-MM-DD) daripada cap masa SQLite ("YYYY-MM-DD HH:MM:SS", UTC), ISO atau Date. */
+export const localDay = (v) => {
+  if (!v) return '';
+  const s = String(v);
+  const d = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(s) ? new Date(s.replace(' ', 'T') + 'Z') : new Date(v);
+  return isNaN(d) ? s.slice(0, 10) : todayIso(d);
+};
+
+export function useLiveRefresh(fn, ms = 30000) {
+  const ref = useRef(fn); ref.current = fn;
+  useEffect(() => {
+    const run = () => ref.current();
+    const id = setInterval(run, ms);
+    const vis = () => { if (!document.hidden) run(); };
+    window.addEventListener('focus', run);
+    document.addEventListener('visibilitychange', vis);
+    const off = onEvent((t) => { if (t === 'resume') run(); });
+    return () => { clearInterval(id); window.removeEventListener('focus', run); document.removeEventListener('visibilitychange', vis); if (off) off(); };
+  }, [ms]);
+}
+
 export function fmtDate(iso, { day = false, long = false } = {}) {
   if (!iso) return '';
   const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);

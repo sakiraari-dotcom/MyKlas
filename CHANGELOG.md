@@ -2,6 +2,17 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.1.1 (belum diterbitkan) · Papan Pemuka dikemas kini sendiri
+- **Dibetulkan:** selepas komputer ditutup (tidur) dan dibuka semula, kad **Hari Ini** masih memaparkan waktu lama, contohnya "Seterusnya … 24 min lagi" pada pukul 5:15 petang. Papan Pemuka kini dikemas kini:
+  - setiap 30 saat;
+  - serta-merta bila komputer bangun daripada tidur atau skrin dibuka kunci;
+  - bila tetingkap MyKlas dibuka semula.
+- **Dibetulkan:** tarikh dikira dalam waktu UTC, jadi sebelum jam 8 pagi tarikh semalam dipaparkan. Kesan ini berlaku pada:
+  - tarikh di Papan Pemuka;
+  - tarikh tamat percubaan;
+  - tarikh mesej pembangun;
+  - tarikh sandaran tempatan.
+
 ## 1.1.0 (belum diterbitkan) · Sync Google Drive lengkap ikut mockup (A42–A44)
 - **Skrin Sync Google Drive** dibina semula ikut mockup:
   - **belum disambung**: senarai manfaat dan butang Sambung Akaun Google;

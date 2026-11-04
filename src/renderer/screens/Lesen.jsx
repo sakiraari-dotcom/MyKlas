@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { api, Btn, Card, Field, Icon, Modal, Page, useApp, fmtDate } from '../ui';
+import { api, Btn, Card, Field, Icon, Modal, Page, useApp, fmtDate, todayIso } from '../ui';
 import logoDark from '../assets/logo-dark.svg';
 
 const REASON = {
@@ -127,7 +127,7 @@ export function Welcome() {
           <button className="card" onClick={start} disabled={busy} style={{ textAlign: 'left', border: '2px solid var(--ink)', padding: '22px 24px', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 6 }}>
             <span className="badge">DISYORKAN</span>
             <span style={{ fontSize: 20, fontWeight: 700 }}>{busy ? 'Mendaftar percubaan…' : 'Mula percubaan percuma 60 hari →'}</span>
-            <span style={{ fontSize: 14, color: 'var(--ink-2)', lineHeight: 1.5 }}>Semua ciri Advance dibuka. Tamat pada <b>{fmtDate(end.toISOString())}</b>. Data anda kekal selepas anda membeli lesen.</span>
+            <span style={{ fontSize: 14, color: 'var(--ink-2)', lineHeight: 1.5 }}>Semua ciri Advance dibuka. Tamat pada <b>{fmtDate(todayIso(end))}</b>. Data anda kekal selepas anda membeli lesen.</span>
           </button>
           <button className="card" onClick={() => setMode('key')} style={{ textAlign: 'left', padding: '18px 24px', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span style={{ fontSize: 16, fontWeight: 700 }}>Saya sudah ada key lesen (DSMK)</span>
@@ -156,7 +156,7 @@ export function LockScreen() {
       <div role="dialog" aria-modal="true" aria-label="Tempoh percubaan tamat" className="modal" style={{ maxWidth: 580 }}>
         <div style={{ height: 6, background: 'var(--gold)' }} />
         <div className="mb">
-          <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, color: 'var(--warn)' }}>{L.mode === 'invalid' ? `LESEN TIDAK SAH · ${(INVALID[L.invalidReason] || INVALID.dibatalkan)[2].toUpperCase()}` : `TEMPOH PERCUBAAN TAMAT · ${fmtDate(new Date(L.trialEnd || Date.now()).toISOString())}`}</span>
+          <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, color: 'var(--warn)' }}>{L.mode === 'invalid' ? `LESEN TIDAK SAH · ${(INVALID[L.invalidReason] || INVALID.dibatalkan)[2].toUpperCase()}` : `TEMPOH PERCUBAAN TAMAT · ${fmtDate(todayIso(L.trialEnd || Date.now()))}`}</span>
           <h2 style={{ margin: 0, fontSize: 24 }}>Masukkan key lesen untuk meneruskan</h2>
           <p style={{ margin: 0, color: 'var(--ink-2)', lineHeight: 1.55 }}>{L.mode === 'invalid' ? `${(INVALID[L.invalidReason] || INVALID.dibatalkan)[1]} Key ${L.key || ''} tidak lagi sah pada komputer ini. Masukkan key yang sah atau hubungi pembangun.` : 'Terima kasih kerana mencuba MyKlas selama 60 hari. Untuk terus menggunakan MyKlas, masukkan key lesen anda atau beli lesen di laman web kami.'}</p>
           <div className="note ok"><b>Data anda selamat.</b> Semua murid, rekod PBD, bintang, minit dan resit kekal dalam komputer ini dan dibuka semula serta-merta selepas pengaktifan.</div>
@@ -213,7 +213,7 @@ export default function LesenPage() {
       <div className="grid g2">
         <Card title="Status lesen">
           <div className="col">
-            {L.mode === 'trial' && <><span className="badge">PERCUBAAN PERCUMA · SEMUA CIRI ADVANCE</span><span style={{ fontSize: 30, fontWeight: 700 }} className="mono">{L.daysLeft} hari lagi</span><span style={{ color: 'var(--mut)' }}>Tamat {fmtDate(new Date(L.trialEnd).toISOString(), { long: true })}</span>{L.clockTampered && <div className="note warn">Tarikh komputer kelihatan telah diundurkan. Tempoh percubaan dikira daripada tarikh terakhir yang direkod.</div>}</>}
+            {L.mode === 'trial' && <><span className="badge">PERCUBAAN PERCUMA · SEMUA CIRI ADVANCE</span><span style={{ fontSize: 30, fontWeight: 700 }} className="mono">{L.daysLeft} hari lagi</span><span style={{ color: 'var(--mut)' }}>Tamat {fmtDate(todayIso(L.trialEnd), { long: true })}</span>{L.clockTampered && <div className="note warn">Tarikh komputer kelihatan telah diundurkan. Tempoh percubaan dikira daripada tarikh terakhir yang direkod.</div>}</>}
             {L.mode === 'active' && <><span className={`badge ${L.pkg === 'advance' ? 'dark' : ''}`}>{L.pkg === 'advance' ? 'ADVANCE' : 'BASIC'} · SEUMUR HIDUP</span><span className="mono" style={{ fontSize: 22, fontWeight: 700 }}>{L.key}</span><span style={{ color: 'var(--mut)' }}>{L.verified ? 'Disahkan dalam talian' : 'Disahkan secara luar talian — akan disemak bila ada internet'}</span>{L.invalidSince && <div className="note warn">Key ini dilaporkan tidak sah oleh pelayan. Sila hubungi pembangun dalam tempoh 7 hari.</div>}</>}
             <div className="row" style={{ marginTop: 6 }}><span className="lbl">ID komputer</span><span className="mono">{L.machineId}</span></div>
             {L.mode === 'active' && L.pkg === 'basic' && <Btn kind="gold" onClick={() => app.openUpgrade(true)}>Naik taraf ke Advance</Btn>}

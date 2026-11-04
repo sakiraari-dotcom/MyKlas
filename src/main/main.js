@@ -238,6 +238,8 @@ app.whenReady().then(() => {
   applyLoginItem();
   setInterval(tick, 60 * 1000); setTimeout(tick, 8000);
   setTimeout(onlineChores, 15000); setInterval(onlineChores, 6 * 3600 * 1000);
-  powerMonitor.on('resume', () => { tick(); onlineChores(); });
+  // Komputer bangun / skrin dibuka kunci: kemas kini paparan "hari ini" serta-merta
+  powerMonitor.on('resume', () => { emit('resume'); tick(); onlineChores(); });
+  powerMonitor.on('unlock-screen', () => { emit('resume'); tick(); });
 });
 app.on('window-all-closed', (e) => { if (process.platform !== 'darwin' && quitting) app.quit(); });
