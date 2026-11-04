@@ -276,3 +276,26 @@ test('Murid pukal: pindah ke kelas lain & padam (nama tersalah kelas)', async ()
   assert.strictEqual(again.added, 1);
   await assert.rejects(api.call('students.removeMany', { ids: [] }), /Tiada murid/);
 });
+
+test('Peperiksaan: tukar bilangan soalan sebelum ada keputusan; padam peperiksaan', async () => {
+  const { api } = setup();
+  await api.call('license.startTrial');
+  const c = (await api.call('classes.add', { name: '4 Bestari' })).id;
+  const { id } = await api.call('exams.add', { name: 'Ujian Okt', class_id: c, questions: 40, options: 5 });
+  await api.call('exams.setKey', { id, key: Array.from({ length: 40 }, (_, i) => 'ABCDE'[i % 5]) });
+  // 40 A–E → 20 A–D: skema dipotong, jawapan 'E' dikosongkan
+  const e = await api.call('exams.update', { id, questions: 20, options: 4 });
+  assert.strictEqual(e.questions, 20); assert.strictEqual(e.options, 4);
+  assert.strictEqual(e.answer_key.length, 20);
+  assert.deepStrictEqual(e.answer_key.slice(0, 5), ['A', 'B', 'C', 'D', null]);
+  await assert.rejects(api.call('exams.update', { id, questions: 30 }), /20, 40 atau 60/);
+  // selepas ada keputusan → dikunci
+  const s = (await api.call('students.add', { class_id: c, name: 'Ali' })).id;
+  await api.call('exams.setManual', { exam_id: id, student_id: s, score: 15 });
+  await assert.rejects(api.call('exams.update', { id, questions: 60 }), /sudah ada 1 keputusan/);
+  await api.call('exams.update', { id, name: 'Ujian Okt (Pindaan)' }); // butiran lain masih boleh diubah
+  assert.strictEqual((await api.call('exams.get', { id })).name, 'Ujian Okt (Pindaan)');
+  const r = await api.call('exams.remove', { id });
+  assert.strictEqual(r.removed, 1);
+  assert.strictEqual((await api.call('exams.list')).length, 0);
+});

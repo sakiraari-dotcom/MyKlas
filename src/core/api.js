@@ -530,7 +530,7 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
       (SELECT ROUND(AVG(percent),1) FROM exam_results r WHERE r.exam_id=e.id) avg
       FROM exams e LEFT JOIN subjects sb ON sb.id=e.subject_id LEFT JOIN classes c ON c.id=e.class_id
       WHERE (? IS NULL OR e.class_id=?) ORDER BY e.date DESC, e.id DESC`).all(class_id || null, class_id || null).map(examRow);
-  H['exams.get'] = ({ id }) => examRow(q('SELECT e.*, sb.name subject, c.name class_name FROM exams e LEFT JOIN subjects sb ON sb.id=e.subject_id LEFT JOIN classes c ON c.id=e.class_id WHERE e.id=?').get(id));
+  H['exams.get'] = ({ id }) => examRow(q('SELECT e.*, sb.name subject, c.name class_name, (SELECT COUNT(*) FROM exam_results r WHERE r.exam_id=e.id) results FROM exams e LEFT JOIN subjects sb ON sb.id=e.subject_id LEFT JOIN classes c ON c.id=e.class_id WHERE e.id=?').get(id));
   H['exams.add'] = ({ name, kind, subject_id, class_id, date, questions = 40, options = 4 }) => {
     name = String(name || '').trim(); if (!name) throw new ApiError('Nama peperiksaan diperlukan');
     if (![20, 40, 60].includes(Number(questions))) throw new ApiError('Bilangan soalan mesti 20, 40 atau 60');
@@ -549,8 +549,31 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
     }
     return true;
   };
-  H['exams.update'] = ({ id, name, kind, date, subject_id }) => { q('UPDATE exams SET name=COALESCE(?,name), kind=COALESCE(?,kind), date=COALESCE(?,date), subject_id=COALESCE(?,subject_id) WHERE id=?').run(name ?? null, kind ?? null, date ?? null, subject_id ?? null, id); return true; };
-  H['exams.remove'] = ({ id }) => { q('DELETE FROM exams WHERE id=?').run(id); return true; };
+  H['exams.update'] = ({ id, name, kind, date, subject_id, questions, options }) => {
+    const e = H['exams.get']({ id }); if (!e) throw new ApiError('Peperiksaan tidak dijumpai');
+    const nq = questions == null ? e.questions : Number(questions), no = options == null ? e.options : Number(options);
+    if (![20, 40, 60].includes(nq)) throw new ApiError('Bilangan soalan mesti 20, 40 atau 60');
+    if (![4, 5].includes(no)) throw new ApiError('Pilihan jawapan mesti A–D atau A–E');
+    tx(() => {
+      if (nq !== e.questions || no !== e.options) {
+        // Jenis borang hanya boleh ditukar sebelum ada keputusan — markah lama dikira daripada borang lama
+        if (e.results) throw new ApiError(`Bilangan soalan / pilihan tidak boleh ditukar kerana sudah ada ${e.results} keputusan. Padam keputusan itu dahulu, atau padam peperiksaan ini dan cipta yang baharu.`);
+        const allowed = ['A', 'B', 'C', 'D', 'E'].slice(0, no);
+        const key = Array.from({ length: nq }, (_, i) => (e.answer_key[i] && allowed.includes(e.answer_key[i]) ? e.answer_key[i] : null));
+        q('UPDATE exams SET questions=?, options=?, answer_key=? WHERE id=?').run(nq, no, JSON.stringify(key), id);
+      }
+      q('UPDATE exams SET name=COALESCE(?,name), kind=COALESCE(?,kind), date=COALESCE(?,date), subject_id=? WHERE id=?')
+        .run(name ? String(name).trim() : null, kind ?? null, date ?? null, subject_id === undefined ? e.subject_id : (subject_id || null), id);
+    });
+    return H['exams.get']({ id });
+  };
+  /** Padam peperiksaan beserta semua keputusan & gambar imbasannya. */
+  H['exams.remove'] = ({ id }) => {
+    const e = H['exams.get']({ id }); if (!e) throw new ApiError('Peperiksaan tidak dijumpai');
+    q('DELETE FROM exams WHERE id=?').run(id);
+    try { fs.rmSync(path.join(dataDir, 'imbasan', String(id)), { recursive: true, force: true }); } catch { /* abaikan */ }
+    return { removed: e.results };
+  };
   H['exams.results'] = ({ id }) => {
     const e = H['exams.get']({ id });
     const studs = e.class_id ? H['students.list']({ class_id: e.class_id }) : [];

@@ -2,6 +2,18 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.1.3 (belum diterbitkan) · Tukar bilangan soalan & padam peperiksaan
+- **Ubah peperiksaan** kini boleh menukar **bilangan soalan** (20 / 40 / 60) dan **pilihan jawapan** (A–D / A–E), untuk kes tersalah pilih jenis borang OMR.
+  - Skema jawapan yang sedia ada dikekalkan setakat bilangan soalan baharu. Jawapan "E" dikosongkan jika ditukar kepada A–D.
+  - Amaran dipaparkan bahawa borang lama yang sudah dicetak tidak boleh digunakan lagi.
+  - Bilangan soalan dan pilihan **dikunci** jika sudah ada keputusan murid, kerana markah lama dikira daripada borang lama.
+- Butang baharu **Padam peperiksaan** dalam tetingkap Ubah.
+  - Keputusan, skema jawapan dan gambar imbasan dipadam bersama.
+  - Jika sudah ada keputusan, guru mesti menanda "Saya faham" dahulu.
+  - Selepas dipadam, guru dibawa kembali ke senarai Peperiksaan.
+- Subjek peperiksaan kini boleh dikosongkan semula (—).
+- Idea baharu, tiada dalam mockup.
+
 ## 1.1.2 (belum diterbitkan) · Pilih berbilang murid: Pindah kelas & Padam pukal
 - **Murid & Kelas** kini ada kotak pilih pada setiap murid, serta **Pilih semua** yang mengikut tapisan nama.
 - Bila ada murid dipilih, jalur tindakan muncul dengan tiga butang:

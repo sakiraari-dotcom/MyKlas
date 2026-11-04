@@ -37,20 +37,48 @@ export default function Peperiksaan() {
   );
 }
 
+/** Padam peperiksaan (idea baharu — tiada dalam mockup). */
+function DeleteExam({ exam, onClose, onDeleted }) {
+  const app = useApp();
+  const [ok, setOk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const n = exam.results || 0;
+  const go = async () => {
+    setBusy(true);
+    try { await api('exams.remove', { id: exam.id }); app.toast(`Peperiksaan "${exam.name}" dipadam`); onDeleted(); } catch (e) { app.fail(e); setBusy(false); }
+  };
+  return (
+    <Modal title={`Padam "${exam.name}"?`} sub={`${exam.class_name || ''} · ${exam.questions} soalan`} onClose={onClose}
+      footer={<><Btn onClick={onClose}>Batal</Btn><Btn kind="danger" icon="trash" disabled={busy || (n > 0 && !ok)} onClick={go}>{busy ? 'Memadam…' : 'Padam peperiksaan'}</Btn></>}>
+      {n > 0 ? (
+        <div className="note warn">
+          Peperiksaan ini sudah ada <b>{n} keputusan</b> murid. Semua keputusan, skema jawapan dan gambar imbasan akan dipadam, dan tidak lagi dikira dalam Analisis Sasaran.
+          <label className="check" style={{ marginTop: 8 }}><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />Saya faham {n} keputusan ini akan dipadam</label>
+        </div>
+      ) : <div className="note">Belum ada keputusan murid. Skema jawapan akan dipadam bersama peperiksaan ini.</div>}
+    </Modal>
+  );
+}
+
 export function ExamForm({ exam, onClose, onSaved }) {
   const app = useApp();
   const classes = useData(() => api('classes.list'), []);
   const subjects = useData(() => api('subjects.list'), []);
   const [f, setF] = useState(exam || { name: '', kind: 'Ujian', class_id: '', subject_id: '', date: todayIso(), questions: 40, options: 4 });
+  const [del, setDel] = useState(false);
+  const locked = !!(exam && exam.results);
+  const changedType = exam && (f.questions !== exam.questions || f.options !== exam.options);
   const save = async () => {
     try {
-      if (exam) { await api('exams.update', { id: exam.id, name: f.name, kind: f.kind, date: f.date, subject_id: f.subject_id ? Number(f.subject_id) : null }); onSaved(exam.id); }
+      if (exam) { await api('exams.update', { id: exam.id, name: f.name, kind: f.kind, date: f.date, subject_id: f.subject_id ? Number(f.subject_id) : null, questions: f.questions, options: f.options }); onSaved(exam.id); if (changedType) app.toast(`Borang ditukar kepada ${f.questions} soalan · ${f.options === 5 ? 'A–E' : 'A–D'}. Semak skema jawapan & cetak borang baharu.`); }
       else { const r = await api('exams.add', { ...f, class_id: Number(f.class_id) || null, subject_id: Number(f.subject_id) || null }); onSaved(r.id); }
       onClose();
     } catch (e) { app.fail(e); }
   };
+  if (del) return <DeleteExam exam={exam} onClose={() => setDel(false)} onDeleted={() => { onClose(); window.location.hash = '/peperiksaan'; }} />;
   return (
-    <Modal title={exam ? 'Kemas kini peperiksaan' : 'Peperiksaan baharu'} onClose={onClose} footer={<><Btn onClick={onClose}>Batal</Btn><Btn kind="primary" onClick={save} disabled={!f.name.trim() || (!exam && !f.class_id)}>Simpan</Btn></>}>
+    <Modal title={exam ? 'Kemas kini peperiksaan' : 'Peperiksaan baharu'} onClose={onClose}
+      footer={<>{exam ? <Btn kind="danger" icon="trash" onClick={() => setDel(true)}>Padam peperiksaan</Btn> : <span />}<div className="row"><Btn onClick={onClose}>Batal</Btn><Btn kind="primary" onClick={save} disabled={!f.name.trim() || (!exam && !f.class_id)}>Simpan</Btn></div></>}>
       <Field label="Nama peperiksaan"><input className="inp" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="cth. Ujian Bulanan Okt" /></Field>
       <div className="col" style={{ gap: 6 }}><span className="lbl">Jenis</span><div className="row" style={{ gap: 6 }}>{KINDS.map((k) => <button key={k} className={`chip ${f.kind === k ? 'on' : ''}`} onClick={() => setF({ ...f, kind: k })}>{k}</button>)}</div><span style={{ fontSize: 12, color: 'var(--mut)' }}>PPT & UASA digunakan sebagai AR1/AR2 dalam Analisis Sasaran.</span></div>
       <div className="grid g2" style={{ gap: 12 }}>
@@ -58,10 +86,12 @@ export function ExamForm({ exam, onClose, onSaved }) {
         <Field label="Subjek"><select className="inp" value={f.subject_id || ''} onChange={(e) => setF({ ...f, subject_id: e.target.value })}><option value="">—</option>{(subjects.data || []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
         <Field label="Tarikh"><input className="inp" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
       </div>
-      {!exam && <div className="row">
+      <div className="row" style={{ opacity: locked ? 0.55 : 1, pointerEvents: locked ? 'none' : undefined }}>
         <div className="col" style={{ gap: 6 }}><span className="lbl">Bilangan soalan</span><Seg value={f.questions} onChange={(v) => setF({ ...f, questions: v })} options={[{ value: 20, label: '20 (separuh A4)' }, { value: 40, label: '40' }, { value: 60, label: '60' }]} /></div>
         <div className="col" style={{ gap: 6 }}><span className="lbl">Pilihan jawapan</span><Seg value={f.options} onChange={(v) => setF({ ...f, options: v })} options={[{ value: 4, label: 'A–D' }, { value: 5, label: 'A–E' }]} /></div>
-      </div>}
+      </div>
+      {locked && <div className="note">Bilangan soalan & pilihan dikunci kerana sudah ada <b>{exam.results} keputusan</b>. Untuk menukar jenis borang, padam keputusan itu dahulu atau padam peperiksaan ini.</div>}
+      {changedType && <div className="note warn">Jenis borang akan ditukar kepada <b>{f.questions} soalan · {f.options === 5 ? 'A–E' : 'A–D'}</b>.{f.questions < exam.questions ? ` Skema jawapan S${f.questions + 1}–S${exam.questions} akan dibuang.` : ''} Borang lama yang sudah dicetak tidak boleh digunakan — cetak borang baharu.</div>}
     </Modal>
   );
 }
