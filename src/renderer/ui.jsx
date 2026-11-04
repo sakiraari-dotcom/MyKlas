@@ -185,6 +185,18 @@ export function fmtDate(iso, { day = false, long = false } = {}) {
 export const monShort = (iso) => MON[Number(String(iso).slice(5, 7)) - 1]?.toUpperCase();
 export const dayName = (n) => DAYS[n];
 export function fmtTime(t) { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}:${pad2(m)} ${h < 12 ? 'pg' : 'ptg'}`; }
+/** 10 warna subjek (tanpa putih) — semua mudah dibezakan & teks kekal jelas. */
+export const SUBJECT_COLORS = [
+  ['#141414', 'Hitam'], ['#C9A227', 'Emas'], ['#2F6FB3', 'Biru'], ['#2E8B57', 'Hijau'], ['#B4432F', 'Merah bata'],
+  ['#7A6118', 'Coklat'], ['#6B4FA0', 'Ungu'], ['#1F8A8A', 'Biru hijau'], ['#E07B24', 'Oren'], ['#C2477A', 'Merah jambu'],
+];
+/** Warna teks yang jelas di atas warna latar (hitam atau putih), ikut kecerahan. */
+export function fgFor(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')); if (!m) return '#fff';
+  const n = parseInt(m[1], 16); const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return (1.05 / (L + 0.05)) >= ((L + 0.05) / 0.05) ? '#fff' : '#141414';
+}
 export const rm = (n) => `RM${Number(n || 0).toFixed(2)}`;
 export function useDebounced(v, ms = 200) { const [d, setD] = useState(v); useEffect(() => { const t = setTimeout(() => setD(v), ms); return () => clearTimeout(t); }, [v, ms]); return d; }
 export { api, sys, useMemo };

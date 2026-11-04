@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
-import { api, sys, Btn, Card, Empty, Field, Modal, Page, Seg, useApp, useData, fmtDate, fmtTime, monShort, todayIso, Loading } from '../ui';
+import { api, sys, SUBJECT_COLORS, fgFor, Btn, Card, Empty, Field, Modal, Page, Seg, useApp, useData, fmtDate, fmtTime, monShort, todayIso, Loading } from '../ui';
 
 const HARI = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 const TYPES = ['Mesyuarat', 'Tarikh akhir', 'Peperiksaan', 'Aktiviti murid', 'Peribadi'];
 const REM = [[0, 'Pada hari acara'], [1, '1 hari sebelum'], [3, '3 hari sebelum'], [7, '1 minggu sebelum'], [-1, 'Tiada peringatan']];
-const COLORS = ['#141414', '#C9A227', '#FFFFFF', '#2F6FB3', '#2E8B57', '#B4432F', '#7A6118'];
 
 export default function Jadual() {
   const app = useApp();
@@ -29,14 +28,12 @@ export default function Jadual() {
     if (p.rehat && !s) return { bg: 'var(--bg)', fg: 'var(--mut)', bd: '0', t: 'Rehat', c: `${p.t}–${p.e}` };
     if (!s) return { bg: 'var(--surface)', fg: 'var(--mut-2)', bd: '1px dashed var(--input)', t: '—', c: 'Kosong' };
     if (!s.subject_id) return { bg: 'var(--line)', fg: 'var(--ink)', bd: '0', t: s.label, c: '' };
-    const light = (s.color || '').toUpperCase() === '#FFFFFF';
-    const dark = ['#141414', '#2F6FB3', '#2E8B57', '#B4432F', '#7A6118'].includes((s.color || '').toUpperCase());
-    return { bg: s.color, fg: dark ? '#fff' : '#141414', bd: light ? '2px solid #141414' : '0', t: s.subject, c: s.class_name || '' };
+    return { bg: s.color, fg: fgFor(s.color), bd: '0', t: s.subject, c: s.class_name || '' };
   };
   return (
     <Page title="Jadual Peribadi & Mata Pelajaran" crumb={`${teaching} waktu mengajar seminggu · klik petak untuk ubah`}
       actions={<><Btn onClick={() => setWaktu(true)}>Tetapan Waktu</Btn><Btn icon="print" onClick={() => setPrint(true)}>Cetak Jadual</Btn><Btn kind="primary" icon="plus" onClick={() => setEv({})}>Tambah Acara</Btn></>}>
-      <Card title="Jadual Waktu Mingguan" pad={false} actions={<div className="row" style={{ fontSize: 12.5 }}>{subjects.data.map((s) => <span key={s.id} className="row" style={{ gap: 6 }}><span style={{ width: 13, height: 13, borderRadius: 3, background: s.color, border: s.color.toUpperCase() === '#FFFFFF' ? '2px solid #141414' : 0 }} />{s.name}</span>)}</div>}>
+      <Card title="Jadual Waktu Mingguan" pad={false} actions={<div className="row" style={{ fontSize: 12.5 }}>{subjects.data.map((s) => <span key={s.id} className="row" style={{ gap: 6 }}><span style={{ width: 13, height: 13, borderRadius: 3, background: s.color }} />{s.name}</span>)}</div>}>
         <div className="tw" style={{ padding: "14px 18px 18px" }}>
           <div style={{ minWidth: 900, display: 'grid', gridTemplateColumns: `90px repeat(${cols}, minmax(0,1fr))`, gap: 8 }}>
             <span />
@@ -56,7 +53,7 @@ export default function Jadual() {
         <Card title="Mata Pelajaran Diajar" pad={false} actions={<Btn size="sm" icon="plus" onClick={() => setSubj({})}>Subjek</Btn>}>
           {subjects.data.length ? subjects.data.map((s) => (
             <button key={s.id} onClick={() => setSubj(s)} className="row" style={{ width: '100%', padding: '12px 18px', border: 0, borderTop: '1px solid var(--line-3)', background: 'transparent', textAlign: 'left', cursor: 'pointer', flexWrap: 'nowrap' }}>
-              <span style={{ width: 38, height: 38, borderRadius: 8, background: s.color, color: ['#141414', '#2F6FB3', '#2E8B57', '#B4432F', '#7A6118'].includes(s.color.toUpperCase()) ? '#fff' : '#141414', border: s.color.toUpperCase() === '#FFFFFF' ? '2px solid #141414' : 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 }}>{s.code}</span>
+              <span style={{ width: 38, height: 38, borderRadius: 8, background: s.color, color: fgFor(s.color), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 }}>{s.code}</span>
               <span className="col" style={{ flex: 1, gap: 2 }}><b>{s.name}</b><span style={{ fontSize: 12, color: 'var(--mut)' }}>{s.classes || 'Belum ditetapkan kelas'}</span></span>
               <span className="mono" style={{ fontSize: 13 }}>{s.periods} waktu/mg</span>
             </button>
@@ -73,7 +70,7 @@ export default function Jadual() {
         </Card>
       </div>
       {slot && <SlotModal slot={slot} subjects={subjects.data} classes={classes.data} onClose={() => setSlot(null)} onSaved={() => { tt.reload(); subjects.reload(); }} />}
-      {subj && <SubjectModal s={subj} classes={classes.data} onClose={() => setSubj(null)} onSaved={() => { subjects.reload(); tt.reload(); }} />}
+      {subj && <SubjectModal s={subj} classes={classes.data} subjects={subjects.data} onClose={() => setSubj(null)} onSaved={() => { subjects.reload(); tt.reload(); }} />}
       {ev && <EventModal e={ev} onClose={() => setEv(null)} onSaved={() => { events.reload(); app.toast('Acara disimpan. Peringatan akan dipaparkan mengikut tetapan.'); }} />}
       {print && <PrintTT periods={periods} cols={cols} pf={pf} DAYN={DAYN} at={at} cell={cell} onClose={() => setPrint(false)} />}
       {waktu && <WaktuModal cfg={tt.data} onClose={() => setWaktu(false)} onSaved={() => { tt.reload(); app.refresh && app.refresh(); }} />}
@@ -106,9 +103,11 @@ function SlotModal({ slot, subjects, classes, onClose, onSaved }) {
   );
 }
 
-function SubjectModal({ s, classes, onClose, onSaved }) {
+function SubjectModal({ s, classes, subjects = [], onClose, onSaved }) {
   const app = useApp();
-  const [f, setF] = useState({ name: s.name || '', code: s.code || '', color: s.color || '#141414' });
+  const others = subjects.filter((o) => o.id !== s.id);
+  const firstFree = (SUBJECT_COLORS.find(([c]) => !others.some((o) => o.color.toUpperCase() === c)) || SUBJECT_COLORS[0])[0];
+  const [f, setF] = useState({ name: s.name || '', code: s.code || '', color: s.color || firstFree });
   const teach = useData(() => api('teaching.list'), []);
   const [sel, setSel] = useState(null);
   const chosen = sel || (teach.data ? teach.data.filter((t) => t.subject_id === s.id).map((t) => t.class_id) : []);
@@ -122,7 +121,18 @@ function SubjectModal({ s, classes, onClose, onSaved }) {
         <Field label="Nama subjek"><input className="inp" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label="Kod ringkas"><input className="inp" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase().slice(0, 4) })} placeholder="cth. SN" /></Field>
       </div>
-      <div className="col" style={{ gap: 6 }}><span className="lbl">Warna</span><div className="row">{COLORS.map((c) => <button key={c} aria-label={`Warna ${c}`} aria-pressed={f.color === c} onClick={() => setF({ ...f, color: c })} style={{ width: 34, height: 34, borderRadius: 8, background: c, border: f.color === c ? '3px solid var(--gold)' : '1px solid var(--input)', cursor: 'pointer' }} />)}</div></div>
+      <div className="col" style={{ gap: 6 }}>
+        <span className="lbl">Warna</span>
+        <div className="row" style={{ gap: 8 }} role="radiogroup" aria-label="Warna subjek">{SUBJECT_COLORS.map(([c, n]) => {
+          const on = f.color.toUpperCase() === c; const used = others.filter((o) => o.color.toUpperCase() === c).map((o) => o.name);
+          return <button key={c} role="radio" aria-checked={on} aria-label={`${n}${used.length ? ` (digunakan: ${used.join(', ')})` : ''}`} title={`${n}${used.length ? ` · digunakan: ${used.join(', ')}` : ''}`} onClick={() => setF({ ...f, color: c })}
+            style={{ position: 'relative', width: 36, height: 36, borderRadius: 8, background: c, color: fgFor(c), border: 0, outline: on ? '3px solid var(--gold)' : 'none', outlineOffset: 2, cursor: 'pointer', fontWeight: 700, fontSize: 15 }}>{on ? '✓' : used.length ? <span style={{ position: 'absolute', right: 3, bottom: 3, width: 7, height: 7, borderRadius: '50%', background: fgFor(c), opacity: 0.85 }} /> : ''}</button>;
+        })}</div>
+        <div className="row" style={{ gap: 10, fontSize: 12.5, color: 'var(--mut)' }}>
+          <span style={{ padding: '6px 10px', borderRadius: 6, background: f.color, color: fgFor(f.color), fontWeight: 700 }}>{f.name || 'Pratonton'}{f.code ? ` · ${f.code}` : ''}</span>
+          <span>{(SUBJECT_COLORS.find(([c]) => c === f.color.toUpperCase()) || [, 'Warna lama'])[1]}{others.some((o) => o.color.toUpperCase() === f.color.toUpperCase()) ? ' · sudah digunakan subjek lain' : ''}</span>
+        </div>
+      </div>
       <div className="col" style={{ gap: 6 }}><span className="lbl">Kelas yang diajar</span><div className="row" style={{ gap: 6 }}>{classes.map((c) => <button key={c.id} className={`chip ${chosen.includes(c.id) ? 'on' : ''}`} onClick={() => setSel(chosen.includes(c.id) ? chosen.filter((x) => x !== c.id) : [...chosen, c.id])}>{c.name}</button>)}</div></div>
     </Modal>
   );

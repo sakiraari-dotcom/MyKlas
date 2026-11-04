@@ -237,6 +237,8 @@ const MIGRATIONS = [
     received_at TEXT NOT NULL DEFAULT (datetime('now')), read INTEGER NOT NULL DEFAULT 0
   );
   `,
+  // 2 · Warna putih dibuang daripada pilihan warna subjek (tidak jelas pada skrin) → ungu
+  `UPDATE subjects SET color='#6B4FA0' WHERE upper(color) IN ('#FFFFFF','#FFF');`
 ];
 
 function open(file) {

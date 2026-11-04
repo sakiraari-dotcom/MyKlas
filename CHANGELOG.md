@@ -2,6 +2,13 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.0.4 (belum diterbitkan)
+- Warna subjek kini **10 pilihan**: Hitam, Emas, Biru, Hijau, Merah bata, Coklat, Ungu, Biru hijau, Oren, Merah jambu.
+- **Warna putih dibuang**. Subjek sedia ada yang berwarna putih ditukar secara automatik kepada Ungu.
+- Warna yang sudah digunakan subjek lain ditanda dengan titik kecil. Subjek baharu diberi warna yang belum digunakan secara automatik.
+- Warna teks (hitam atau putih) dipilih secara automatik supaya sentiasa jelas dibaca.
+- Pratonton nama subjek dipaparkan dalam warna yang dipilih.
+
 ## 1.0.3 (belum diterbitkan)
 - Tetingkap pop-up (Tambah Acara, Tetapan Waktu, Rekod Bayaran dan lain-lain) kini sentiasa muat dalam skrin:
   - kandungan yang panjang boleh ditatal di dalam tetingkap;
