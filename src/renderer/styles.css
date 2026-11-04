@@ -142,6 +142,10 @@ table.t th:first-child, table.t td:first-child { padding-left: 18px; } table.t t
   body * { visibility: hidden !important; }
   .print-area, .print-area * { visibility: visible !important; }
   .print-area { zoom: 1 !important; }
+  /* Susun atur aplikasi tidak boleh mengalihkan kawasan cetakan (bar atas, menu tepi, kawasan skrol) */
+  html, body, #root, .app, .main { height: auto !important; overflow: visible !important; }
+  .app, .main { display: block !important; }
+  .side, .topbar, .banner, .toast { display: none !important; }
   .overlay, .modal, .modal > .mb { position: static !important; max-height: none !important; overflow: visible !important; display: block !important; background: none !important; box-shadow: none !important; padding: 0 !important; }
   .print-area { position: absolute; left: 0; top: 0; width: 100%; }
   .print-area .sheet { box-shadow: none !important; margin: 0 !important; }
@@ -150,3 +154,6 @@ table.t th:first-child, table.t td:first-child { padding-left: 18px; } table.t t
   .sheet-lite { padding: 12mm; color: #141414; }
   .pb { break-after: page; page-break-after: always; }
 }
+
+/* Borang OMR: SVG dimuatkan penuh dalam helaian (tiada limpahan ke halaman seterusnya) */
+.omr-form > svg { display: block; width: 100%; height: 100%; }

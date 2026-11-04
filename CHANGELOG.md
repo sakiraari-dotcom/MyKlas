@@ -2,6 +2,25 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.0.9 (belum diterbitkan) · Borang OMR baharu ikut mockup (A25)
+- **Borang OMR direka semula** ikut mockup "Borang OMR 40/60" dan "Borang OMR 20":
+  - logo dan tajuk, kod borang **MK-OMR-20/40/60**, dan Kod Ujian;
+  - medan Nama / Kelas / Subjek / **Tarikh**;
+  - blok **NOMBOR MURID** melintang (Puluh / Sa) dan baris **Set kertas soalan A–D**;
+  - kotak **ARAHAN** dengan contoh Betul/Salah;
+  - ruang **JAWAPAN** berbar hitam (4 lajur × 15 baris);
+  - kotak **KEGUNAAN GURU · Markah __ / 40**.
+- **Dibetulkan:** kotak NO. KELAS bertindih dengan bulatan "0".
+- **Dibetulkan:** penanda hitam bawah terpotong semasa mencetak.
+  - Penanda kini di penjuru kertas, sekurang-kurangnya 9 mm dari tepi.
+  - Cetakan tidak lagi dipengaruhi bar atas, menu tepi atau skrol skrin.
+  - Helaian tidak melimpah ke halaman seterusnya.
+  - Butang Cetak menggunakan margin 0.
+- Pengesanan OMR menyokong susun atur baharu, termasuk Set kertas soalan.
+  - Penanda borang 20 soalan dibesarkan sedikit, supaya gambar yang sangat condong masih dikesan.
+  - Ujian tekanan 180 helaian (pelbagai sudut, cahaya, hingar): 0 jawapan salah, 0 nombor murid salah, 0 ditolak.
+- Nota: huruf di dalam bulatan dikekalkan kelabu muda (dalam mockup lebih gelap) supaya bulatan kosong tidak tersalah baca sebagai bertanda.
+
 ## 1.0.8 (belum diterbitkan) · B1 diselaraskan dengan mockup
 - **Nyahaktif lesen** di Tetapan › Lesen: guru boleh memindahkan lesen ke komputer lain sendiri (perlu internet). Komputer lama dikunci sehingga key dimasukkan semula.
 - Admin › Key & Lesen:

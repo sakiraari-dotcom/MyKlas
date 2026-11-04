@@ -184,7 +184,8 @@ const SYS = {
   },
   parseStudents: async ({ base64, name }) => parseStudents(Buffer.from(base64, 'base64'), name),
   exportXlsx: async ({ sheets, defaultPath }) => SYS.saveFile({ defaultPath, filters: [{ name: 'Excel', extensions: ['xlsx'] }], base64: (await exportXlsx(sheets)).toString('base64') }),
-  print: () => new Promise((resolve) => win.webContents.print({ printBackground: true }, (ok, reason) => resolve({ ok, reason }))),
+  // margin 0: susun atur cetakan (cth. borang OMR) sudah mempunyai jarak sendiri dari tepi kertas
+  print: () => new Promise((resolve) => win.webContents.print({ printBackground: true, margins: { marginType: 'none' } }, (ok, reason) => resolve({ ok, reason }))),
   pdf: async ({ defaultPath = 'MyKlas.pdf', pageSize = 'A4', landscape = false }) => {
     const data = await win.webContents.printToPDF({ pageSize, landscape, printBackground: true, margins: { marginType: 'none' }, preferCSSPageSize: true });
     return SYS.saveFile({ defaultPath, filters: [{ name: 'PDF', extensions: ['pdf'] }], base64: data.toString('base64') });

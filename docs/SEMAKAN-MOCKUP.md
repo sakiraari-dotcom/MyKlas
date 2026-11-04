@@ -56,7 +56,7 @@ Nota keputusan: mockup dihasilkan **sebelum** beberapa keputusan terkemudian dib
 - (keputusan) Pilihan Bluetooth tidak dibina, kerana imbasan dibuat melalui pelayar telefon dalam Wi-Fi yang sama.
 
 ### 6b / 8 · Cetak Borang OMR & reka borang
-- A25 ❌ Pada **borang** itu sendiri, belum ada:
+- A25 ✅ (v1.0.9) Pada **borang** itu sendiri, belum ada:
   - baris **Set soalan A–D**;
   - kotak **ARAHAN** dengan contoh Betul/Salah;
   - medan **Tarikh**;

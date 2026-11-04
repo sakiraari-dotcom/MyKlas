@@ -122,7 +122,7 @@ function findQuads(cands, expectedAspect) {
   for (let a = 0; a < top.length; a++) for (let b = a + 1; b < top.length; b++) for (let c = b + 1; c < top.length; c++) for (let d = c + 1; d < top.length; d++) {
     const set = [top[a], top[b], top[c], top[d]];
     const areas = set.map((s) => s.n);
-    if (Math.max(...areas) / Math.min(...areas) > 6) continue;
+    if (Math.max(...areas) / Math.min(...areas) > 8) continue;
     const pts = orderClockwise(set.map((s) => ({ x: s.cx, y: s.cy, n: s.n, side: Math.sqrt(s.n) })));
     const area = Math.abs(polyArea(pts));
     // Cembung & nisbah sisi munasabah
@@ -143,7 +143,7 @@ function findQuads(cands, expectedAspect) {
 function validate(g, w, h, H, L) {
   for (const f of L.fiducials) {
     const inner = sampleDisk(g, w, h, H, f.x, f.y, f.s * 0.3, 3);
-    const ring = sampleRing(g, w, h, H, f.x, f.y, f.s * 0.95, f.s * 1.2);
+    const ring = sampleRing(g, w, h, H, f.x, f.y, f.s * 0.95, f.s * 1.15);
     if (ring - inner < 45) return false;
   }
   // Cincin bulatan: tepi bulatan sedikit lebih gelap daripada kertas di luar, untuk sampel bulatan kosong
@@ -152,7 +152,7 @@ function validate(g, w, h, H, L) {
     for (const o of a.options) {
       n++;
       const edge = sampleRing(g, w, h, H, o.x, o.y, L.r * 0.97, L.r * 1.03);
-      const out = sampleRing(g, w, h, H, o.x, o.y, L.r * 1.45, L.r * 1.65);
+      const out = sampleRing(g, w, h, H, o.x, o.y, L.r * 1.3, L.r * 1.45);
       if (out - edge > 4) ok++;
     }
   }
@@ -252,7 +252,7 @@ function detect(input, spec) {
       const H = homography(src, dst);
       const dark = sampleDisk(g, w, h, H, L.orient.x, L.orient.y, L.orient.s * 0.3, 3);
       // titik putih rujukan (simetri penanda di sebelah kanan penanda kiri-bawah)
-      const ref = sampleDisk(g, w, h, H, L.fiducials[3].x + 9, L.fiducials[3].y, L.orient.s * 0.3, 3);
+      const ref = sampleDisk(g, w, h, H, L.fiducials[3].x + (L.orient.dx || 9), L.fiducials[3].y, L.orient.s * 0.3, 3);
       const sc = ref - dark;
       if (!o || sc > o.s) o = { k, H, s: sc };
     }
@@ -268,7 +268,7 @@ function detect(input, spec) {
 
   const measure = (b) => {
     const inner = sampleDisk(g, w, h, H, b.x, b.y, L.r * 0.62, 5);
-    const white = sampleRing(g, w, h, H, b.x, b.y, L.r * 1.45, L.r * 1.65);
+    const white = sampleRing(g, w, h, H, b.x, b.y, L.r * 1.3, L.r * 1.45);
     const score = Math.max(0, Math.min(1, (white - inner) / Math.max(30, white - black)));
     return score;
   };
@@ -292,6 +292,13 @@ function detect(input, spec) {
     idDetail.push({ pos: c.pos, scores: sc, ...d });
   }
   const noOk = digits.every((d) => d != null && d !== '*');
+  // Set kertas soalan (pilihan — tidak wajib diisi)
+  let set = null;
+  if (L.setBubbles && L.setBubbles.length) {
+    const sc = L.setBubbles.map(measure);
+    const d = decide(sc, L.setBubbles.map((b) => b.opt));
+    set = d.value && d.value !== '*' ? d.value : null;
+  }
   const studentNo = noOk ? Number(digits.join('')) : null;
 
   // Jawapan
@@ -310,6 +317,7 @@ function detect(input, spec) {
     corners: L.fiducials.map((fd) => toImg(fd.x, fd.y)),
     bubbles: [
       ...L.idBubbles.map((b) => ({ ...toImg(b.x, b.y), kind: 'id', pos: b.pos, label: String(b.digit), marked: digits[b.pos] === String(b.digit) })),
+      ...(L.setBubbles || []).map((b) => ({ ...toImg(b.x, b.y), kind: 'set', label: b.opt, marked: set === b.opt })),
       ...L.answers.flatMap((a) => a.options.map((o) => ({ ...toImg(o.x, o.y), kind: 'ans', q: a.q, label: o.opt, marked: answers[a.q - 1] === o.opt || (detail[a.q - 1].picks || []).includes(o.opt) }))),
     ],
     r: Math.round(dist(toImg(0, 0), toImg(L.r, 0))),
@@ -318,7 +326,7 @@ function detect(input, spec) {
   return {
     ok: true,
     orientation: best.k * 90,
-    studentNo, studentNoDigits: digits, idDetail,
+    studentNo, studentNoDigits: digits, idDetail, set,
     answers, detail, flagged,
     needsReview: !noOk || flagged.length > 0,
     overlay,

@@ -48,8 +48,8 @@ export default function CetakOMR({ query }) {
         <div className="paper" style={{ flexDirection: 'column', alignItems: 'center', gap: 16 }}>
           {!svgs ? <Loading /> : <div className="print-area">
             {pages.map((pg, i) => (
-              <div key={i} className={`sheet ${i < pages.length - 1 ? 'pb' : ''}`} style={{ width: '210mm', height: '297mm', overflow: 'hidden', marginBottom: 16, display: 'flex', flexDirection: 'column' }}>
-                {pg.map((svg, j) => <div key={j} style={{ height: half ? '148.5mm' : '297mm', borderBottom: half && j === 0 ? '1px dashed #999' : 0 }} dangerouslySetInnerHTML={{ __html: svg }} />)}
+              <div key={i} className={`sheet omr-sheet ${i < pages.length - 1 ? 'pb' : ''}`} style={{ width: '210mm', height: '296mm', overflow: 'hidden', marginBottom: 16, display: 'flex', flexDirection: 'column' }}>
+                {pg.map((svg, j) => <div key={j} className="omr-form" style={{ height: half ? '148mm' : '296mm', position: 'relative', borderBottom: half && j === 0 ? '0.3mm dashed #999' : 0 }} dangerouslySetInnerHTML={{ __html: svg }} />)}
               </div>
             ))}
           </div>}
