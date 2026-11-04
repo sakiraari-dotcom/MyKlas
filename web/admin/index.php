@@ -133,19 +133,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         save_settings($s); back('✓ Harga dikembalikan ke lalai (29.90 / 49.90 / 20).', '?tab=tetapan');
     }
     if ($act === 'jana') {
-        $n = min(100, max(1, (int)($_POST['bil'] ?? 1)));
-        $pkg = ($_POST['pakej'] ?? 'A') === 'B' ? 'B' : 'A';
-        $ref = trim(mb_substr((string)($_POST['rujukan'] ?? 'manual'), 0, 60)) ?: 'manual';
-        $keys = with_lock(function () use ($n, $pkg) {
-            $s = settings(); $start = max(1, (int)$s['siri_seterusnya']);
-            $s['siri_seterusnya'] = $start + $n; save_settings($s);
-            $o = []; for ($i = 0; $i < $n; $i++) $o[] = make_key($start + $i, $pkg); return $o;
-        });
-        foreach ($keys as $k) log_key($k, $pkg === 'B' ? 'basic' : 'advance', $ref);
-        $_SESSION['newkeys'] = $keys;
-        back('✓ ' . count($keys) . ' key dijana.', '?tab=key');
+        $pakej = in_array($_POST['pakej'] ?? '', ['advance', 'basic', 'upgrade'], true) ? $_POST['pakej'] : 'advance';
+        $info = [];
+        foreach (['nama' => 100, 'sekolah' => 120, 'emel' => 120, 'telefon' => 20, 'rujukan' => 60] as $k => $max) $info[$k] = trim(mb_substr((string)($_POST[$k] ?? ''), 0, $max));
+        if ($info['nama'] === '') back('Nama guru diperlukan.', '?tab=key');
+        if ($info['emel'] !== '' && !filter_var($info['emel'], FILTER_VALIDATE_EMAIL)) back('Emel pembeli tidak sah.', '?tab=key');
+        $lama = strtoupper(preg_replace('/\s+/', '', (string)($_POST['key_lama'] ?? '')));
+        if ($pakej === 'upgrade' && key_package($lama) !== 'basic') back('Naik taraf memerlukan key Basic yang sah.', '?tab=key');
+        $key = new_key($pakej, $info, $lama);
+        $_SESSION['lastkey'] = $key;
+        $sent = !empty($_POST['hantar']) && $info['emel'] ? key_email_manual($info['emel'], $info['nama'], $key, $pakej === 'basic' ? 'basic' : 'advance') : null;
+        back("✓ Key {$key} dijana" . ($sent === true ? " dan dihantar ke {$info['emel']}." : ($sent === false ? ' — emel GAGAL dihantar, salin key dan hantar secara manual.' : '.')), '?tab=key');
     }
-    if ($act === 'semak') { $_SESSION['semak'] = (string)($_POST['key'] ?? ''); back('', '?tab=key'); }
+    if (in_array($act, ['key_batal', 'key_pulih', 'key_reset', 'key_emel'], true)) {
+        $key = strtoupper((string)($_POST['key'] ?? ''));
+        $all = licences();
+        if (!isset($all[$key])) back('Key tidak dijumpai.', '?tab=key');
+        $r = $all[$key];
+        if ($act === 'key_batal') { licence_save($key, ['status' => 'batal', 'dibatal' => date('c')]); back("✓ {$key} dibatalkan. Aplikasi guru akan dikunci 7 hari selepas semakan dalam talian seterusnya.", '?tab=key'); }
+        if ($act === 'key_pulih') { licence_save($key, ['status' => 'aktif']); back("✓ {$key} dipulihkan.", '?tab=key'); }
+        if ($act === 'key_reset') { licence_save($key, ['komputer' => [], 'cubaan' => []]); back("✓ Komputer bagi {$key} diset semula. Key boleh diaktifkan pada satu komputer baharu.", '?tab=key'); }
+        if ($act === 'key_emel') {
+            if (!$r['emel']) back('Tiada emel pembeli untuk key ini.', '?tab=key');
+            $ok = key_email_manual($r['emel'], $r['nama'] ?: 'cikgu', $key, $r['pakej']);
+            back($ok ? "✓ Key dihantar semula ke {$r['emel']}." : 'Emel GAGAL dihantar.', '?tab=key');
+        }
+    }
 }
 
 // ---- Paparan ----
@@ -170,7 +183,7 @@ require dirname(__DIR__) . '/partials/head.php';
     <div class="card" style="background:var(--ink);color:#fff;border-color:var(--ink)"><div style="color:#A9A396;font-size:14px">Jualan disahkan</div><div class="big"><?= e(rm($revenue)) ?></div></div>
   </div>
 
-  <div class="tabs"><?php foreach (['pesanan' => 'Pesanan', 'mesej' => 'Mesej kepada pengguna', 'tetapan' => 'Harga & bayaran', 'key' => 'Key lesen'] as $k => $l): ?><a href="?tab=<?= $k ?>" class="<?= $tab === $k ? 'on' : '' ?>"><?= $l ?></a><?php endforeach; ?></div>
+  <div class="tabs"><?php foreach (['pesanan' => 'Pesanan', 'mesej' => 'Mesej kepada pengguna', 'tetapan' => 'Harga & bayaran', 'key' => 'Key & Lesen'] as $k => $l): ?><a href="?tab=<?= $k ?>" class="<?= $tab === $k ? 'on' : '' ?>"><?= $l ?></a><?php endforeach; ?></div>
 
 <?php if ($tab === 'pesanan'):
   $sel = isset($_GET['no']) ? find_order((string)$_GET['no']) : null;
@@ -366,30 +379,90 @@ require dirname(__DIR__) . '/partials/head.php';
   <form method="post" style="margin-top:12px" onsubmit="return confirm('Kembalikan semua harga ke lalai?')"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="lalai"><button class="btn sm">Semua harga ke lalai (29.90 / 49.90 / 20)</button></form>
 
 <?php else:
-  $new = $_SESSION['newkeys'] ?? null; unset($_SESSION['newkeys']);
-  $semak = $_SESSION['semak'] ?? null; unset($_SESSION['semak']);
-  $log = array_reverse(read_json('kunci.json', [])); ?>
-  <div class="grid g2" style="align-items:start">
-    <form class="f" method="post"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="jana">
-      <h3>Jana key secara manual</h3>
-      <p style="margin:0;color:var(--mut);font-size:14px">Untuk jualan di luar laman ini (cth. tunai, pukal sekolah). Siri seterusnya: <b class="mono"><?= str_pad((string)$s['siri_seterusnya'], 6, '0', STR_PAD_LEFT) ?></b></p>
-      <div class="grid g2"><label class="l">Pakej<select class="i" name="pakej"><option value="A">Advance</option><option value="B">Basic</option></select></label><label class="l">Bilangan<input class="i mono" type="number" name="bil" min="1" max="100" value="1"></label></div>
-      <label class="l">Rujukan <span class="h">cth. nama pembeli / sekolah</span><input class="i" name="rujukan" maxlength="60"></label>
-      <button class="btn primary">Jana key</button>
-      <?php if ($new): ?><textarea class="i mono" rows="<?= min(10, count($new)) ?>" readonly onclick="this.select()"><?= e(implode("\n", $new)) ?></textarea><?php endif; ?>
-    </form>
-    <form class="f" method="post"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="semak">
-      <h3>Semak key</h3>
-      <label class="l">Key<input class="i mono" name="key" placeholder="DSMK-000000-XXXX" value="<?= e((string)$semak) ?>"></label>
-      <button class="btn">Semak</button>
-      <?php if ($semak !== null && $semak !== ''): $kp = key_package($semak); ?><div class="note <?= $kp ? 'ok' : 'warn' ?>"><?= $kp ? 'Sah · pakej ' . ucfirst($kp) : 'Tidak sah untuk key_secret semasa.' ?></div><?php endif; ?>
-    </form>
+  $lic = licences();
+  $rows = $lic; uasort($rows, fn($x, $y) => strcmp($y['dicipta'] ?? '', $x['dicipta'] ?? ''));
+  $month = count(array_filter($lic, fn($r) => substr($r['dicipta'] ?? '', 0, 7) === date('Y-m')));
+  $batal = count(array_filter($lic, fn($r) => ($r['status'] ?? '') === 'batal'));
+  $lastKey = $_SESSION['lastkey'] ?? (array_key_first($rows) ?: null);
+  $last = $lastKey ? ($lic[$lastKey] ?? null) : null;
+  $p = packages($s); ?>
+  <div class="grid g4" style="margin-bottom:22px">
+    <?php foreach ([['Jumlah key dijana', count($lic)], ['Bulan ini', $month], ['Nombor siri seterusnya', str_pad((string)$s['siri_seterusnya'], 6, '0', STR_PAD_LEFT)], ['Dibatalkan', $batal]] as [$l, $v]): ?>
+    <div class="card"><div style="font:600 12px/1.2 'IBM Plex Sans',sans-serif;letter-spacing:1px;text-transform:uppercase;color:var(--mut)"><?= e($l) ?></div><div class="big" style="margin-top:6px"><?= e((string)$v) ?></div></div>
+    <?php endforeach; ?>
   </div>
-  <h3 style="margin:28px 0 10px">Key dikeluarkan · <?= count($log) ?></h3>
-  <div class="tw card" style="padding:0"><table class="t"><thead><tr><th>Key</th><th>Pakej</th><th>Rujukan</th><th>Nama / emel</th><th>Tarikh</th></tr></thead><tbody>
-    <?php foreach (array_slice($log, 0, 300) as $k): ?><tr><td class="mono"><?= e($k['key']) ?></td><td><?= e(ucfirst($k['pakej'])) ?></td><td><?= e($k['rujukan']) ?></td><td><?= e(trim($k['nama'] . ' ' . $k['emel'])) ?: '—' ?></td><td><?= e(date('j/n/y g:i a', strtotime($k['masa']))) ?></td></tr><?php endforeach; ?>
-    <?php if (!$log): ?><tr><td colspan="5" style="text-align:center;color:var(--mut);padding:24px">Belum ada key dikeluarkan melalui laman ini.</td></tr><?php endif; ?>
-  </tbody></table></div>
+  <div class="grid g2" style="align-items:stretch;margin-bottom:24px">
+    <form class="f" method="post" id="janaForm"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="jana">
+      <h3 style="margin:0">Maklumat Pembeli</h3>
+      <label class="l">Nama guru<input class="i" name="nama" required maxlength="100" placeholder="Cikgu [Nama Pembeli]"></label>
+      <label class="l">Nama sekolah<input class="i" name="sekolah" maxlength="120"></label>
+      <div class="grid g2">
+        <label class="l">Emel pembeli<input class="i" type="email" name="emel" maxlength="120"></label>
+        <label class="l">No. telefon<input class="i" type="tel" name="telefon" maxlength="20" placeholder="01X-XXX XXXX"></label>
+        <label class="l">Pakej<select class="i" name="pakej" id="janaPakej"><option value="advance">Advance — <?= e(rm($p['advance']['harga'])) ?></option><option value="basic">Basic — <?= e(rm($p['basic']['harga'])) ?></option><option value="upgrade">Naik taraf Basic → Advance — <?= e(rm($p['upgrade']['harga'])) ?></option></select></label>
+        <label class="l">No. rujukan bayaran<input class="i" name="rujukan" maxlength="60" placeholder="[No. resit / transaksi]"></label>
+      </div>
+      <label class="l" id="janaLama" hidden>Key Basic sedia ada <span class="h">Key Advance dijana dengan nombor siri yang sama</span><input class="i mono" name="key_lama" placeholder="DSMK-000000-XXXX"></label>
+      <label class="check"><input type="checkbox" name="hantar" value="1" checked> Hantar key ke emel pembeli secara automatik</label>
+      <button class="btn primary block" style="min-height:52px;font-size:16px">Jana Key Baharu</button>
+    </form>
+    <section class="card" style="background:var(--ink);color:#fff;border-color:var(--ink);display:flex;flex-direction:column;gap:18px;justify-content:space-between;padding:28px">
+      <div><div style="font:700 12px/1 'IBM Plex Mono',monospace;letter-spacing:.14em;color:var(--gold)">KEY TERKINI</div>
+        <div style="font-size:14px;color:#CFC9BC;margin-top:6px"><?= $last ? 'Dijana ' . e(date('j.n.Y', strtotime($last['dicipta']))) . ' · ' . e($last['nama'] ?: '—') . ($last['sekolah'] ? ' · ' . e($last['sekolah']) : '') : 'Belum ada key dijana' ?></div></div>
+      <div style="background:#1C1C1C;border:1px solid #333;border-radius:12px;padding:22px;text-align:center;font:700 clamp(22px,3vw,32px)/1.2 'IBM Plex Mono',monospace;letter-spacing:2px;word-break:break-all">
+        <?php if ($lastKey): [$a1, $a2, $a3] = explode('-', $lastKey); ?><span style="color:var(--gold)"><?= $a1 ?></span><span style="color:#8F8F8F">-</span><span id="lkSerial"><?= $a2 ?></span><span style="color:#8F8F8F">-</span><span style="color:var(--gold)"><?= $a3 ?></span><?php else: ?><span style="color:#5E5A52">DSMK-······-····</span><?php endif; ?>
+      </div>
+      <?php if ($lastKey): ?>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button type="button" class="btn gold" style="flex:1 1 140px" data-copy="<?= e($lastKey) ?>">Salin Key</button>
+        <form method="post" style="flex:1 1 140px;display:flex"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="key_emel"><input type="hidden" name="key" value="<?= e($lastKey) ?>"><button class="btn" style="flex:1;border-color:#5E5A52;color:#fff" <?= $last && $last['emel'] ? '' : 'disabled title="Tiada emel pembeli"' ?>>Hantar semula emel</button></form>
+        <button type="button" class="btn" style="flex:1 1 140px;border-color:#5E5A52;color:#fff" data-copy="<?= e(wa_key_message($last['nama'] ?? 'cikgu', $lastKey, $last['pakej'] ?? 'advance')) ?>">Salin mesej WhatsApp</button>
+      </div>
+      <?php endif; ?>
+      <span style="font-size:12px;color:#A9A396;line-height:1.55">Nombor siri ditambah satu bagi setiap key. Kod semakan dijana daripada nombor siri bersama kod rahsia pembangun, supaya aplikasi boleh menyemak format key tanpa internet. Semasa pengaktifan pertama, dan secara senyap setiap kali guru ada internet, MyKlas menghantar key + ID komputer ke laman ini untuk disahkan. Satu key = satu komputer.</span>
+    </section>
+  </div>
+  <div class="card" style="padding:0;overflow:hidden">
+    <div style="padding:16px 20px;border-bottom:1px solid var(--line-2);display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center">
+      <div><h3 style="margin:0">Rekod Key</h3><span style="font-size:12.5px;color:var(--mut)">Setiap key direkod sebagai satu baris · ID komputer dan semakan terakhir dikemas kini oleh aplikasi guru</span></div>
+      <input class="i" type="search" id="keyCari" placeholder="Cari key, nama, sekolah…" style="max-width:260px;min-height:40px">
+    </div>
+    <div class="tw"><table class="t" style="min-width:1000px" id="keyJadual">
+      <thead><tr><th>Key</th><th>Nama guru</th><th>Sekolah</th><th>Pakej</th><th>Tarikh</th><th>ID komputer</th><th>Semakan terakhir</th><th>Status</th><th>Tindakan</th></tr></thead>
+      <tbody>
+      <?php foreach ($rows as $k => $r): $stt = licence_state($r); $ids = array_column($r['komputer'] ?? [], 'id');
+        $stCls = ['Aktif' => 'selesai', 'Dibatalkan' => 'batal', '2 komputer' => 'warn2', 'Belum diaktif' => 'baru'][$stt];
+        $pk = !empty($r['naik_taraf_dari']) ? 'Basic → Advance' : ucfirst($r['pakej']); ?>
+        <tr data-cari="<?= e(strtolower($k . ' ' . $r['nama'] . ' ' . $r['sekolah'] . ' ' . $r['emel'] . ' ' . $r['rujukan'])) ?>" style="<?= $stt === '2 komputer' ? 'background:#FFF7F3' : '' ?>">
+          <td class="mono" style="font-weight:700;white-space:nowrap"><?= e($k) ?><?php if (!empty($r['dinaik_taraf'])): ?><div style="font-weight:400;font-size:11.5px;color:var(--mut)">dinaik taraf → <?= e($r['dinaik_taraf']) ?></div><?php endif; ?></td>
+          <td><b style="font-weight:600"><?= e($r['nama'] ?: '—') ?></b><?php if ($r['rujukan']): ?><div style="font-size:12px;color:var(--mut)">Ruj: <?= e($r['rujukan']) ?></div><?php endif; ?></td>
+          <td style="color:var(--ink-2)"><?= e($r['sekolah'] ?: '—') ?></td>
+          <td><?= e($pk) ?></td>
+          <td class="mono" style="font-size:13px;color:var(--ink-2)"><?= e(date('j.n.Y', strtotime($r['dicipta']))) ?></td>
+          <td class="mono" style="font-size:13px"><?= $ids ? e($ids[0]) . (!empty($r['cubaan']) ? '<div style="color:#9A3412">+ ' . count($r['cubaan']) . ' lagi: ' . e(implode(', ', array_column($r['cubaan'], 'id'))) . '</div>' : '') : 'Belum diaktif' ?></td>
+          <td class="mono" style="font-size:13px;color:var(--ink-2)"><?= $r['semakan'] ? e(date('j.n.Y g:i a', strtotime($r['semakan']))) : '—' ?></td>
+          <td><span class="badge <?= $stCls ?>"><?= e($stt) ?></span></td>
+          <td><div class="actions">
+            <?php if ($stt === 'Dibatalkan'): ?>
+              <form method="post"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="key_pulih"><input type="hidden" name="key" value="<?= e($k) ?>"><button class="btn sm">Pulihkan</button></form>
+            <?php else: ?>
+              <?php if ($ids || !empty($r['cubaan'])): ?><form method="post" onsubmit="return confirm('Set semula komputer bagi <?= e($k) ?>? Key boleh diaktifkan pada satu komputer baharu (cth. guru tukar komputer).')"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="key_reset"><input type="hidden" name="key" value="<?= e($k) ?>"><button class="btn sm">Set semula komputer</button></form><?php endif; ?>
+              <form method="post" onsubmit="return confirm('Batalkan <?= e($k) ?>? Aplikasi guru akan dikunci 7 hari selepas semakan dalam talian seterusnya.')"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="key_batal"><input type="hidden" name="key" value="<?= e($k) ?>"><button class="btn sm">Batalkan</button></form>
+            <?php endif; ?>
+          </div></td>
+        </tr>
+      <?php endforeach; if (!$rows): ?><tr><td colspan="9" style="text-align:center;color:var(--mut);padding:30px">Belum ada key. Key yang diaktifkan oleh aplikasi (cth. dijana dengan skrip) akan muncul di sini secara automatik.</td></tr><?php endif; ?>
+      </tbody></table></div>
+  </div>
+  <script>
+  (function () {
+    document.querySelectorAll('[data-copy]').forEach(function (b) { b.addEventListener('click', function () { navigator.clipboard.writeText(b.dataset.copy).then(function () { var t = b.textContent; b.textContent = '✓ Disalin'; setTimeout(function () { b.textContent = t; }, 1500); }); }); });
+    var sel = document.getElementById('janaPakej'), lama = document.getElementById('janaLama');
+    function u() { lama.hidden = sel.value !== 'upgrade'; lama.querySelector('input').required = sel.value === 'upgrade'; } sel.addEventListener('change', u); u();
+    var q = document.getElementById('keyCari');
+    q.addEventListener('input', function () { var v = q.value.toLowerCase().trim(); document.querySelectorAll('#keyJadual tbody tr[data-cari]').forEach(function (tr) { tr.hidden = v && tr.dataset.cari.indexOf(v) < 0; }); });
+  })();
+  </script>
 <?php endif; ?>
 </div></main>
 <?php require dirname(__DIR__) . '/partials/foot.php';

@@ -226,3 +226,22 @@ test('Mesej pembangun: baharu dikesan, dikemas kini, ditarik balik', async () =>
   const l = await api.call('messages.list');
   assert.equal(l.length, 1); assert.equal(l[0].title, 'A2'); assert.equal(l[0].read, 1);
 });
+
+test('Lesen dalam talian: digunakan di komputer lain → amaran 7 hari → dikunci; key baharu memulihkan', async () => {
+  const db = open(':memory:');
+  let t = new Date('2026-11-04T09:00:00').getTime();
+  let reply = { ok: true, pkg: 'advance' };
+  const fetchImpl = async () => ({ json: async () => reply });
+  const L = new LicenseService({ db, now: () => t, serviceUrl: 'http://x/api/lesen.php', fetchImpl });
+  assert.equal((await L.activate(makeKey(9, 'A'), { name: 'Cikgu' })).ok, true);
+  reply = { ok: false, reason: 'digunakan' };
+  assert.equal((await L.activate(makeKey(10, 'A'), {})).reason, 'digunakan');
+  let s = await L.silentCheck();
+  assert.equal(s.mode, 'active'); assert.equal(s.invalidReason, 'digunakan'); assert.equal(s.graceDaysLeft, 7);
+  reply = { ok: false, reason: 'ralat-pelayan' }; t += 864e5;
+  s = await L.silentCheck(); assert.equal(s.graceDaysLeft, 6, 'ralat pelayan tidak menetapkan semula / memanjangkan');
+  t += 7 * 864e5; s = L.status(); assert.equal(s.mode, 'invalid'); assert.equal(s.can.app, false);
+  reply = { ok: true, pkg: 'advance' };
+  assert.equal((await L.activate(makeKey(11, 'A'), {})).ok, true);
+  s = L.status(); assert.equal(s.mode, 'active'); assert.equal(s.invalidReason, null); assert.equal(s.can.app, true);
+});

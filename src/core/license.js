@@ -122,7 +122,8 @@ class LicenseService {
       verified = true;
     }
     const L = this._get();
-    this._set({ ...L, mode: 'active', key: p.key, pkg, machineId: mid, activatedAt: this.now(), verified, lastSeen: this.now(), lastOnlineCheck: verified ? this.now() : null });
+    const { invalidSince, invalidReason, ...rest } = L;
+    this._set({ ...rest, mode: 'active', key: p.key, pkg, machineId: mid, activatedAt: this.now(), verified, lastSeen: this.now(), lastOnlineCheck: verified ? this.now() : null, registeredTo: info.name || null });
     return { ok: true, pkg, verified };
   }
 
@@ -133,8 +134,9 @@ class LicenseService {
     try {
       const res = await this._call({ action: 'check', key: L.key, machineId: L.machineId });
       const next = { ...L, lastOnlineCheck: this.now(), verified: true };
-      if (res && res.ok === false) next.invalidSince = L.invalidSince || this.now();
-      else { delete next.invalidSince; if (res && res.pkg) next.pkg = res.pkg; }
+      // Hanya sebab lesen yang jelas mengunci (bukan ralat pelayan)
+      if (res && res.ok === false && ['dibatalkan', 'digunakan', 'tidak-sah', 'tidak-wujud'].includes(res.reason)) { next.invalidSince = L.invalidSince || this.now(); next.invalidReason = res.reason; }
+      else if (res && res.ok) { delete next.invalidSince; delete next.invalidReason; if (res.pkg) next.pkg = res.pkg; }
       this._set(next);
     } catch (e) { /* luar talian — abaikan */ }
     return this.status();
@@ -156,8 +158,9 @@ class LicenseService {
     const base = { mode: L.mode, machineId: L.machineId || machineId(), trialDays: total };
     if (L.mode === 'active') {
       const grace = 7 * DAY;
-      if (L.invalidSince && n - L.invalidSince > grace) return { ...base, mode: 'invalid', key: L.key, pkg: L.pkg, can: can('none') };
-      return { ...base, key: L.key, pkg: L.pkg, verified: !!L.verified, invalidSince: L.invalidSince || null, can: can(L.pkg) };
+      const extra = { key: L.key, pkg: L.pkg, activatedAt: L.activatedAt || null, lastOnlineCheck: L.lastOnlineCheck || null, invalidReason: L.invalidReason || null, registeredTo: L.registeredTo || null };
+      if (L.invalidSince && n - L.invalidSince > grace) return { ...base, ...extra, mode: 'invalid', invalidSince: L.invalidSince, can: can('none') };
+      return { ...base, ...extra, verified: !!L.verified, invalidSince: L.invalidSince || null, graceDaysLeft: L.invalidSince ? Math.max(0, Math.ceil((L.invalidSince + grace - n) / DAY)) : null, can: can(L.pkg) };
     }
     if (L.mode === 'trial') {
       // Kesan jam dimundurkan: guna tarikh paling lewat pernah dilihat.

@@ -2,6 +2,32 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.0.7 (belum diterbitkan) · B1 Pelayan lesen (ikut mockup Penjana Key, Aktifkan Lesen, Amaran Key Tidak Sah)
+- **Pelayan lesen dalam talian** di laman jualan (`api/lesen.php`). **Satu key untuk satu komputer**:
+  - pengaktifan kali pertama mendaftarkan ID komputer;
+  - komputer kedua ditolak ("Key ini sudah diaktifkan pada komputer lain");
+  - semakan senyap setiap 6 jam bila ada internet.
+- Aplikasi menggunakan pelayan ini secara automatik melalui laman jualan, jadi tiada tetapan diperlukan.
+- **Aktifkan Lesen** ikut mockup:
+  - medan Nama Guru dan Nama Sekolah;
+  - status sambungan internet dan ID komputer;
+  - kotak format key;
+  - skrin berjaya (Didaftarkan kepada / Pakej / Sah hingga).
+- **Amaran Key Tidak Sah** ikut mockup:
+  - jalur merah "Lesen tidak sah — dikunci dalam X hari";
+  - tetingkap dengan sebab (digunakan di komputer lain / dibatalkan / tidak wujud), butang Masukkan Key Baharu dan Beli Lesen.
+  - Selepas 7 hari, aplikasi dikunci penuh (keputusan pembangun), dan sebabnya dipaparkan di skrin kunci.
+- **Admin › Key & Lesen** ikut mockup Penjana Key:
+  - kad statistik;
+  - borang Maklumat Pembeli (termasuk No. Rujukan Bayaran dan naik taraf);
+  - panel Key Terkini dengan butang Salin Key, Hantar semula emel, Salin mesej WhatsApp.
+- **Rekod Key** di admin:
+  - lajur ID Komputer, Semakan Terakhir, Status (Aktif / Belum diaktif / 2 komputer / Dibatalkan);
+  - tindakan **Batalkan / Pulihkan / Set semula komputer**;
+  - carian.
+- Key yang diaktifkan dari luar laman (cth. dijana dengan skrip) didaftarkan secara automatik.
+- Pembetulan: medan "Key Basic sedia ada" tersembunyi dengan betul pada borang laman jualan.
+
 ## 1.0.6 (belum diterbitkan)
 - Mesej pembangun boleh dipaparkan dengan **dua cara, dipilih oleh admin**:
   - **Sepanduk di atas Papan Pemuka**, yang ditutup dengan ✕;

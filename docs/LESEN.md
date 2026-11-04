@@ -5,7 +5,12 @@
 - Jika jam komputer dimundurkan, perubahan itu dikesan melalui `lastSeen` dan tempoh percubaan tidak bertambah.
 - Kunci disahkan secara setempat dengan HMAC. Oleh itu `keySecret` dalam `config.json` mesti sama dengan rahsia yang digunakan semasa menjana kunci.
 
-## Dengan Apps Script (disyorkan)
+## Pelayan lesen laman jualan (lalai sejak 1.0.7)
+Aplikasi memanggil `https://myklass.bijakbizzi.com/api/lesen.php`, iaitu `landingUrl` + `/api/lesen.php`, melainkan `serviceUrl` ditetapkan dalam config. Rekod disimpan dalam `web/data/lesen.json`, dan admin mengurusnya di **/admin/ › Key & Lesen**. Apps Script di bawah ialah alternatif yang tidak lagi diperlukan.
+
+**Penting:** muat naik `api/lesen.php` ke cPanel **sebelum** menerbitkan `.exe` 1.0.7. Tanpa fail itu, pengaktifan key gagal dengan mesej "Tiada internet".
+
+## Dengan Apps Script (alternatif lama)
 1. Cipta Google Sheet dengan helaian **Kunci**, **Percubaan** dan **Mesej** (lajur seperti dalam `apps-script/Code.gs`).
 2. Buka Extensions › Apps Script, tampal `Code.gs`, kemudian Deploy sebagai Web app (Execute as: Me, Access: Anyone).
 3. Masukkan URL `/exec` ke dalam `config.json` → `serviceUrl`.

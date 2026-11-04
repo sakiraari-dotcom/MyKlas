@@ -245,3 +245,6 @@ table.t th { font: 600 11.5px/1.2 'IBM Plex Mono', monospace; letter-spacing: .0
 .pv-box { width: 100%; max-width: 340px; background: #fff; border-radius: 12px; overflow: hidden; font-size: 13px; color: var(--ink-2); line-height: 1.5; }
 .pv-box b { color: var(--ink); } .pv-strip { height: 5px; }
 @media (max-width: 900px) { #msgEditor { grid-template-columns: 1fr !important; } }
+.badge.warn2 { background: #FFF1EB; color: #9A3412; }
+
+[hidden] { display: none !important; }

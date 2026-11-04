@@ -3,7 +3,7 @@ import { api, sys, onEvent } from './bridge';
 import { AppCtx, Icon, Btn, Modal, Loading } from './ui';
 import { t, setLang } from './i18n';
 import logoDark from './assets/logo-dark.svg';
-import { Welcome, LockScreen, UpgradeModal } from './screens/Lesen';
+import { Welcome, LockScreen, UpgradeModal, AmaranLesen } from './screens/Lesen';
 import Setup from './screens/Setup';
 import SearchModal from './screens/Carian';
 import { RemindersPopup } from './screens/Peringatan';
@@ -36,6 +36,7 @@ export default function App() {
   const [search, setSearch] = useState(false);
   const [cfg, setCfg] = useState({});
   const [showRem, setShowRem] = useState(false);
+  const [amaran, setAmaran] = useState(null); // null = belum ditunjuk sesi ini
   const path = useHash();
 
   const refresh = useCallback(async () => {
@@ -82,6 +83,7 @@ export default function App() {
         <Sidebar path={path} />
         <main className="main" id="main">
           {L.mode === 'trial' && L.daysLeft <= 14 && <TrialBanner days={L.daysLeft} />}
+          {L.mode === 'active' && L.invalidSince && <div className="banner no-print" role="alert" style={{ background: '#9A3412', color: '#fff', fontWeight: 600 }}><span>Lesen tidak sah — MyKlas akan dikunci dalam {L.graceDaysLeft} hari.</span><button onClick={() => setAmaran(true)} style={{ background: 'none', border: 0, color: '#fff', textDecoration: 'underline', font: 'inherit', cursor: 'pointer' }}>Selesaikan sekarang</button></div>}
           {!boot.profile?.nick && route.path !== '/profil' && <div className="banner gold no-print"><span><b>Lengkapkan profil anda.</b> Menu MyKlas disusun mengikut tugasan anda.</span><a className="btn sm" href="#/profil">Buka Profil &amp; Tugasan</a></div>}
           <Suspense fallback={<Loading />}>
             {locked ? <route.lockedView /> : <Screen params={params} query={query} key={path.split('?')[0]} />}
@@ -96,6 +98,7 @@ export default function App() {
       {upgrade && <UpgradeModal feature={upgrade} onClose={() => setUpgrade(null)} />}
       {search && <SearchModal onClose={() => setSearch(false)} />}
       {showRem && <RemindersPopup onClose={() => setShowRem(false)} />}
+      {boot.license.mode === 'active' && boot.license.invalidSince && amaran !== false && (amaran === true || amaran === null) && <AmaranLesen onClose={() => setAmaran(false)} />}
       {!showRem && boot.onboarded && (L.mode === 'trial' || L.mode === 'active') && <MessagePopup />}
       {toast && <div className={`toast ${toast.kind === 'err' ? 'err' : ''}`} role="status">{toast.msg}</div>}
     </AppCtx.Provider>

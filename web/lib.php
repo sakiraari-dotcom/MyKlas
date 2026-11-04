@@ -170,31 +170,59 @@ function installer_info(array $s): array {
     return ['url' => 'muat-turun/' . rawurlencode(basename($s['fail_pemasang'])), 'ada' => $size > 0, 'mb' => $size ? round($size / 1048576) : 0];
 }
 
-// ---------- Pengeluaran key ----------
-/** Keluarkan key bagi pesanan: naik taraf = siri sama, pakej A; selain itu siri baharu. */
-function issue_key(array $o): string {
-    if ($o['pakej'] === 'upgrade') {
-        preg_match('/^DSMK-(\d{6})-/', $o['key_lama'], $m);
+// ---------- Rekod lesen (key) ----------
+// data/lesen.json: { "DSMK-…": { pakej, status: aktif|batal, nama, sekolah, emel, telefon, rujukan, dicipta,
+//                                komputer: [{id, mula, akhir}], cubaan: [{id, masa}], semakan, sumber } }
+function licences(): array {
+    $l = read_json('lesen.json', null);
+    if ($l === null) { // migrasi daripada kunci.json lama
+        $l = [];
+        foreach (read_json('kunci.json', []) as $k) $l[$k['key']] = ['pakej' => $k['pakej'], 'status' => 'aktif', 'nama' => $k['nama'] ?? '', 'sekolah' => '', 'emel' => $k['emel'] ?? '', 'telefon' => '', 'rujukan' => $k['rujukan'] ?? '', 'dicipta' => $k['masa'] ?? date('c'), 'komputer' => [], 'cubaan' => [], 'semakan' => null, 'sumber' => 'laman'];
+        if ($l) write_json('lesen.json', $l);
+    }
+    return $l;
+}
+function licence_save(string $key, array $patch): array {
+    return with_lock(function () use ($key, $patch) {
+        $l = licences();
+        $l[$key] = array_merge($l[$key] ?? ['pakej' => key_package($key) ?? 'advance', 'status' => 'aktif', 'nama' => '', 'sekolah' => '', 'emel' => '', 'telefon' => '', 'rujukan' => '', 'dicipta' => date('c'), 'komputer' => [], 'cubaan' => [], 'semakan' => null, 'sumber' => 'luar'], $patch);
+        write_json('lesen.json', $l);
+        return $l[$key];
+    });
+}
+/** Jana key baharu (siri seterusnya) atau key naik taraf (siri sama, pakej A). */
+function new_key(string $pakej, array $info, string $keyLama = ''): string {
+    if ($pakej === 'upgrade') {
+        preg_match('/^DSMK-(\d{6})-/', strtoupper($keyLama), $m);
         $key = make_key((int)$m[1], 'A');
     } else {
-        $key = with_lock(function () use ($o) {
+        $key = with_lock(function () use ($pakej) {
             $s = settings();
             $n = max(1, (int)$s['siri_seterusnya']);
             $s['siri_seterusnya'] = $n + 1;
             save_settings($s);
-            return make_key($n, $o['pakej'] === 'basic' ? 'B' : 'A');
+            return make_key($n, $pakej === 'basic' ? 'B' : 'A');
         });
     }
-    log_key($key, $o['pakej'] === 'basic' ? 'basic' : 'advance', $o['no'], $o['nama'], $o['emel']);
+    licence_save($key, array_merge(['pakej' => $pakej === 'basic' ? 'basic' : 'advance', 'status' => 'aktif', 'dicipta' => date('c'), 'sumber' => 'laman', 'naik_taraf_dari' => $pakej === 'upgrade' ? strtoupper($keyLama) : ''], $info));
+    if ($pakej === 'upgrade' && $keyLama) licence_save(strtoupper($keyLama), ['dinaik_taraf' => $key]);
     return $key;
 }
-function log_key(string $key, string $pkg, string $ref, string $nama = '', string $emel = ''): void {
-    with_lock(function () use ($key, $pkg, $ref, $nama, $emel) {
-        $all = read_json('kunci.json', []);
-        $all[] = ['key' => $key, 'pakej' => $pkg, 'rujukan' => $ref, 'nama' => $nama, 'emel' => $emel, 'masa' => date('c')];
-        write_json('kunci.json', $all);
-    });
+function issue_key(array $o): string {
+    return new_key($o['pakej'], ['nama' => $o['nama'], 'sekolah' => $o['sekolah'] ?? '', 'emel' => $o['emel'], 'telefon' => $o['telefon'] ?? '', 'rujukan' => $o['no']], $o['key_lama'] ?? '');
 }
+/** Status paparan bagi satu rekod. */
+function licence_state(array $r): string {
+    if (($r['status'] ?? '') === 'batal') return 'Dibatalkan';
+    if (!empty($r['cubaan'])) return '2 komputer';
+    if (empty($r['komputer'])) return 'Belum diaktif';
+    return 'Aktif';
+}
+function wa_key_message(string $nama, string $key, string $pakej): string {
+    $p = $pakej === 'basic' ? 'Basic' : 'Advance';
+    return "Salam {$nama},\n\nTerima kasih kerana membeli MyKlas {$p}. Ini key lesen anda:\n\n{$key}\n\nCara aktifkan: buka MyKlas › Lesen (atau \"Saya sudah ada key lesen\"), tampal key dan tekan Aktifkan. Pengaktifan memerlukan internet seketika.\nSatu key untuk satu komputer.\n\nMuat turun: " . base_url() . "/#muat-turun";
+}
+
 function key_email(array $o): bool {
     $p = packages(settings());
     return send_mail($o['emel'], "Key lesen MyKlas anda — {$o['no']}",
@@ -213,6 +241,10 @@ Cara mengaktifkan:
 Satu key untuk satu komputer. Simpan emel ini untuk rujukan.
 
 Halaman pesanan: " . base_url() . "/pesanan.php?no={$o['no']}&t={$o['t']}");
+}
+/** Emel key bagi key yang dijana manual (Penjana Key). */
+function key_email_manual(string $emel, string $nama, string $key, string $pakej): bool {
+    return send_mail($emel, 'Key lesen MyKlas anda', wa_key_message($nama, $key, $pakej) . "\n\nSimpan emel ini untuk rujukan.");
 }
 
 // ---------- Mesej kepada pengguna aplikasi ----------

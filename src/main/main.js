@@ -31,7 +31,8 @@ const marker = {
   write: (v) => { try { fs.mkdirSync(path.dirname(markerFile), { recursive: true }); fs.writeFileSync(markerFile, Buffer.from(String(v)).toString('base64')); } catch {} },
 };
 
-const license = new LicenseService({ db, serviceUrl: config.serviceUrl || '', marker, secret: config.keySecret || undefined });
+// Pelayan lesen: laman jualan (api/lesen.php) melainkan config.serviceUrl ditetapkan. Satu key = satu komputer.
+const license = new LicenseService({ db, serviceUrl: config.serviceUrl || `${String(config.landingUrl || 'https://myklass.bijakbizzi.com').replace(/\/+$/, '')}/api/lesen.php`, marker, secret: config.keySecret || undefined });
 const emit = (type, payload) => { if (win && !win.isDestroyed()) win.webContents.send('event', type, payload); };
 const api = createApi({ db, license, paths: { dataDir, version: app.getVersion() }, emit });
 const scan = new ScanServer({ api, port: config.scanPort || 8765, onEvent: (t, p) => emit(t, p) });
