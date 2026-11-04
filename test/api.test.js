@@ -214,3 +214,15 @@ test('Tetapan waktu: sah, slot dialih ikut kunci, hari khas, hari persekolahan',
   assert.deepEqual(g.days, [0, 1, 2, 3, 4]); assert.deepEqual(g.special, {});
   assert.equal(g.slots.filter((s) => s.day === 1).length, 2);
 });
+
+test('Mesej pembangun: baharu dikesan, dikemas kini, ditarik balik', async () => {
+  const { api } = setup();
+  await api.call('license.startTrial');
+  let f = await api.call('messages.store', { items: [{ id: 'm1', title: 'A', body: 'x' }, { id: 'm2', title: 'B' }], replace: true });
+  assert.equal(f.length, 2);
+  await api.call('messages.read', { id: 'm1' });
+  f = await api.call('messages.store', { items: [{ id: 'm1', title: 'A2', body: 'y' }], replace: true });
+  assert.equal(f.length, 0);
+  const l = await api.call('messages.list');
+  assert.equal(l.length, 1); assert.equal(l[0].title, 'A2'); assert.equal(l[0].read, 1);
+});

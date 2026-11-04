@@ -13,6 +13,7 @@ const { DriveSync } = require('./drive');
 
 const DEV = !!process.env.MYKLAS_DEV;
 const ROOT = path.join(__dirname, '..', '..');
+const LANDING = 'https://myklass.bijakbizzi.com';
 const config = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8')); } catch { return {}; } })();
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
@@ -104,14 +105,32 @@ async function tick() {
   } catch (e) { /* lesen tamat dsb. */ }
 }
 
+// Mesej daripada pembangun — dari laman jualan (admin › Mesej kepada Pengguna). Disasarkan ikut pakej/percubaan.
+async function fetchMessages() {
+  try {
+    const base = config.messagesUrl || `${String(config.landingUrl || LANDING).replace(/\/+$/, '')}/api/mesej.php`;
+    const st = license.status();
+    const target = st.mode === 'trial' ? 'percubaan' : st.mode === 'active' ? (st.pkg === 'basic' ? 'basic' : 'advance') : 'tamat';
+    const url = `${base}?action=messages&sasaran=${target}&v=${encodeURIComponent(app.getVersion())}`;
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+    const res = await fetch(url, { signal: ctl.signal }); clearTimeout(t);
+    if (!res.ok) return;
+    const r = await res.json();
+    if (!r || !Array.isArray(r.items)) return;
+    const fresh = await api.call('messages.store', { items: r.items, replace: true });
+    const n = api.getS('notify', { win: true });
+    if (fresh.length && n.win !== false) {
+      const m = fresh[0];
+      const note = new Notification({ title: fresh.length > 1 ? `${fresh.length} mesej baharu daripada MyKlas` : `MyKlas: ${m.title}`, body: fresh.length > 1 ? fresh.map((x) => x.title).join(' · ') : m.body.slice(0, 180), icon: path.join(ROOT, 'build', 'icon.png') });
+      note.on('click', () => { if (win) { win.show(); win.focus(); emit('navigate', '/mesej'); } });
+      note.show();
+    }
+  } catch { /* luar talian */ }
+}
+
 async function onlineChores() {
   try { await license.silentCheck(); } catch {}
-  if (config.serviceUrl) {
-    try {
-      const r = await (await fetch(config.serviceUrl + '?action=messages')).json();
-      if (r && r.items) await api.call('messages.store', { items: r.items });
-    } catch {}
-  }
+  await fetchMessages();
   try {
     const st = drive.status();
     const last = st.lastSync || 0;
@@ -131,7 +150,7 @@ ipcMain.handle('api', async (_e, name, args) => {
 
 const SYS = {
   openExternal: ({ url }) => { if (/^(https?:|mailto:|whatsapp:)/.test(url)) shell.openExternal(url); return true; },
-  config: () => ({ landingUrl: config.landingUrl || 'https://myklass.bijakbizzi.com', supportEmail: 'sakira.ari@gmail.com', driveConfigured: drive.configured(), serviceConfigured: !!config.serviceUrl, platform: process.platform }),
+  config: () => ({ landingUrl: config.landingUrl || LANDING, supportEmail: 'sakira.ari@gmail.com', driveConfigured: drive.configured(), serviceConfigured: !!config.serviceUrl, platform: process.platform }),
   openFile: async ({ filters, title }) => {
     const r = await dialog.showOpenDialog(win, { title, properties: ['openFile'], filters });
     if (r.canceled || !r.filePaths[0]) return null;
@@ -170,6 +189,7 @@ const SYS = {
     app.relaunch(); quitting = true; app.exit(0);
     return true;
   },
+  'messages.fetch': async () => { await fetchMessages(); return true; },
   'notify.apply': () => { applyLoginItem(); return true; },
   'notify.test': () => { new Notification({ title: 'MyKlas · Notifikasi ujian', body: 'Notifikasi berfungsi. Peringatan acara & waktu mengajar akan muncul begini.' }).show(); return true; },
   'drive.status': () => drive.status(),

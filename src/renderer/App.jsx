@@ -50,6 +50,7 @@ export default function App() {
   useEffect(() => onEvent((type, payload) => {
     if (type === 'navigate') go(payload);
     if (type === 'reminders' && payload.length) setToast({ msg: `🔔 ${payload[0].title}` });
+    if (type === 'messages') refresh();
   }), []);
   useEffect(() => {
     const h = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearch(true); } };

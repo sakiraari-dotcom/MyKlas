@@ -69,6 +69,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($act === 'batal') { update_order($o['no'], function ($x) { $x['status'] = 'batal'; $x['catatan'] = trim((string)($_POST['sebab'] ?? '')); return $x; }); back("{$o['no']} dibatalkan."); }
         if ($act === 'buka') { update_order($o['no'], function ($x) { $x['status'] = $x['bukti'] ? 'bukti' : 'baru'; return $x; }); back("{$o['no']} dibuka semula.", '?no=' . $o['no']); }
     }
+    if ($act === 'mesej_simpan') {
+        $id = (string)($_POST['id'] ?? '');
+        $tajuk = trim(mb_substr((string)($_POST['tajuk'] ?? ''), 0, 120));
+        $isi = trim(mb_substr(str_replace("\r\n", "\n", (string)($_POST['isi'] ?? '')), 0, 2000));
+        if ($tajuk === '' || $isi === '') back('Tajuk dan isi mesej diperlukan.', '?tab=mesej' . ($id ? '&ubah=' . rawurlencode($id) : '&baru=1'));
+        $pautan = trim((string)($_POST['pautan'] ?? ''));
+        if ($pautan !== '' && !preg_match('#^https?://#i', $pautan)) $pautan = 'https://' . $pautan;
+        $sasaran = array_values(array_intersect(array_keys(MSG_TARGET), (array)($_POST['sasaran'] ?? [])));
+        $d = fn($k) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_POST[$k] ?? '')) ? $_POST[$k] : '';
+        $m = ['tajuk' => $tajuk, 'isi' => $isi, 'jenis' => array_key_exists($_POST['jenis'] ?? '', MSG_KIND) ? $_POST['jenis'] : 'info',
+              'pautan' => $pautan, 'sasaran' => count($sasaran) === count(MSG_TARGET) ? [] : $sasaran, 'mula' => $d('mula'), 'tamat' => $d('tamat'),
+              'aktif' => !empty($_POST['aktif'])];
+        with_lock(function () use ($id, $m) {
+            $all = messages_all(); $found = false;
+            foreach ($all as $i => $x) if ($x['id'] === $id) { $all[$i] = array_merge($x, $m, ['dikemas' => date('c')]); $found = true; }
+            if (!$found) $all[] = array_merge(['id' => 'm' . date('ymdHis') . bin2hex(random_bytes(2)), 'dicipta' => date('c')], $m);
+            write_json('mesej.json', $all);
+        });
+        back('✓ Mesej disimpan. ' . ($m['aktif'] ? 'Aplikasi pengguna akan menerimanya semasa semakan seterusnya (bila dibuka, kemudian setiap 6 jam).' : 'Mesej ini TIDAK aktif — pengguna tidak akan menerimanya.'), '?tab=mesej');
+    }
+    if ($act === 'mesej_aktif' || $act === 'mesej_padam') {
+        $id = (string)($_POST['id'] ?? '');
+        with_lock(function () use ($id, $act) {
+            $all = messages_all();
+            if ($act === 'mesej_padam') $all = array_values(array_filter($all, fn($x) => $x['id'] !== $id));
+            else foreach ($all as $i => $x) if ($x['id'] === $id) $all[$i]['aktif'] = empty($x['aktif']);
+            write_json('mesej.json', $all);
+        });
+        back($act === 'mesej_padam' ? '✓ Mesej dipadam dan akan ditarik balik daripada aplikasi pengguna.' : '✓ Status mesej dikemas kini.', '?tab=mesej');
+    }
     if ($act === 'tetapan') {
         $s = settings();
         foreach (['harga_basic', 'harga_advance', 'harga_upgrade', 'asal_basic', 'asal_advance'] as $k) $s[$k] = round(max(0, (float)str_replace(',', '.', (string)($_POST[$k] ?? 0))), 2);
@@ -127,7 +157,7 @@ require dirname(__DIR__) . '/partials/head.php';
     <div class="card" style="background:var(--ink);color:#fff;border-color:var(--ink)"><div style="color:#A9A396;font-size:14px">Jualan disahkan</div><div class="big"><?= e(rm($revenue)) ?></div></div>
   </div>
 
-  <div class="tabs"><?php foreach (['pesanan' => 'Pesanan', 'tetapan' => 'Harga & bayaran', 'key' => 'Key lesen'] as $k => $l): ?><a href="?tab=<?= $k ?>" class="<?= $tab === $k ? 'on' : '' ?>"><?= $l ?></a><?php endforeach; ?></div>
+  <div class="tabs"><?php foreach (['pesanan' => 'Pesanan', 'mesej' => 'Mesej kepada pengguna', 'tetapan' => 'Harga & bayaran', 'key' => 'Key lesen'] as $k => $l): ?><a href="?tab=<?= $k ?>" class="<?= $tab === $k ? 'on' : '' ?>"><?= $l ?></a><?php endforeach; ?></div>
 
 <?php if ($tab === 'pesanan'):
   $sel = isset($_GET['no']) ? find_order((string)$_GET['no']) : null;
@@ -177,6 +207,64 @@ require dirname(__DIR__) . '/partials/head.php';
     <?php $rows = array_filter($all, fn($o) => $f === '' || $o['status'] === $f); foreach ($rows as $o): ?>
       <tr><td><a class="mono" href="?no=<?= e($o['no']) ?>"><?= e($o['no']) ?></a></td><td><?= e(date('j/n/y g:i a', strtotime($o['masa']))) ?></td><td><?= e($o['nama']) ?><div style="color:var(--mut);font-size:12.5px"><?= e($o['emel']) ?></div></td><td><?= e(ucfirst($o['pakej'])) ?></td><td class="mono"><?= e(rm($o['harga'])) ?></td><td><span class="badge <?= e($o['status']) ?>"><?= e(STATUS[$o['status']]) ?></span></td><td class="mono"><?= e($o['key'] ?: '—') ?></td></tr>
     <?php endforeach; if (!$rows): ?><tr><td colspan="7" style="text-align:center;color:var(--mut);padding:30px">Tiada pesanan.</td></tr><?php endif; ?>
+    </tbody></table></div>
+
+<?php elseif ($tab === 'mesej'):
+  $msgs = array_reverse(messages_all());
+  $edit = isset($_GET['ubah']) ? (array_values(array_filter($msgs, fn($x) => $x['id'] === $_GET['ubah']))[0] ?? null) : null;
+  $showForm = $edit || isset($_GET['baru']);
+  $m = $edit ?: ['id' => '', 'tajuk' => '', 'isi' => '', 'jenis' => 'info', 'pautan' => '', 'sasaran' => [], 'mula' => '', 'tamat' => '', 'aktif' => true];
+  $st = read_json('mesej-statistik.json', []);
+  $today = date('Y-m-d');
+  $hits = $st[$today] ?? [];
+  $byT = []; foreach ($hits as $k => $n) { $t = explode('|', $k)[0]; $byT[$t] = ($byT[$t] ?? 0) + $n; }
+  $live = count(messages_live()); ?>
+  <div class="note" style="margin-bottom:16px">Mesej di sini muncul dalam menu <b>Mesej Pembangun</b> aplikasi MyKlas setiap pengguna, berserta notifikasi Windows. Aplikasi menyemak bila dibuka dan setiap 6 jam (perlu internet). Memadam atau menyahaktifkan mesej akan <b>menariknya balik</b> daripada aplikasi.</div>
+  <div class="grid g4" style="margin-bottom:18px">
+    <div class="card"><div style="color:var(--mut);font-size:14px">Mesej aktif</div><div class="big"><?= $live ?></div></div>
+    <?php foreach (['percubaan' => 'Semakan · percubaan', 'advance' => 'Semakan · Advance', 'basic' => 'Semakan · Basic'] as $k => $l): ?>
+    <div class="card"><div style="color:var(--mut);font-size:14px"><?= e($l) ?> hari ini</div><div class="big"><?= (int)($byT[$k] ?? 0) ?></div></div>
+    <?php endforeach; ?>
+  </div>
+  <?php if ($showForm): ?>
+  <form class="f" method="post" style="margin-bottom:22px">
+    <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="mesej_simpan"><input type="hidden" name="id" value="<?= e($m['id']) ?>">
+    <h3><?= $edit ? 'Ubah mesej' : 'Mesej baharu' ?></h3>
+    <div class="grid" style="grid-template-columns:2fr 1fr;gap:14px">
+      <label class="l">Tajuk<input class="i" name="tajuk" maxlength="120" required value="<?= e($m['tajuk']) ?>" placeholder="cth. Versi 1.0.4 kini tersedia"></label>
+      <label class="l">Jenis<select class="i" name="jenis"><?php foreach (MSG_KIND as $k => $l): ?><option value="<?= $k ?>" <?= $m['jenis'] === $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
+    </div>
+    <label class="l">Isi mesej<textarea class="i" name="isi" rows="6" maxlength="2000" required placeholder="Tulis mesej kepada pengguna MyKlas…"><?= e($m['isi']) ?></textarea></label>
+    <label class="l">Pautan <span class="h">Pilihan — butang "Buka pautan" dalam aplikasi, cth. halaman muat turun atau borang</span><input class="i" name="pautan" value="<?= e($m['pautan']) ?>" placeholder="https://myklass.bijakbizzi.com/#muat-turun"></label>
+    <div class="l" style="display:grid;gap:8px"><span style="font-weight:600;font-size:14px">Hantar kepada <span class="h" style="font-weight:400;color:var(--mut)">— tiada pilihan = semua pengguna</span></span>
+      <div style="display:flex;gap:14px;flex-wrap:wrap"><?php foreach (MSG_TARGET as $k => $l): ?><label class="check"><input type="checkbox" name="sasaran[]" value="<?= $k ?>" <?= in_array($k, $m['sasaran'], true) ? 'checked' : '' ?>> <?= e($l) ?></label><?php endforeach; ?></div></div>
+    <div class="grid g3">
+      <label class="l">Mula papar <span class="h">Kosong = serta-merta</span><input class="i" type="date" name="mula" value="<?= e($m['mula']) ?>"></label>
+      <label class="l">Tamat papar <span class="h">Kosong = tiada had</span><input class="i" type="date" name="tamat" value="<?= e($m['tamat']) ?>"></label>
+      <label class="check" style="align-self:end;padding-bottom:12px"><input type="checkbox" name="aktif" value="1" <?= !empty($m['aktif']) ? 'checked' : '' ?>> <b>Aktif — hantar kepada pengguna</b></label>
+    </div>
+    <div class="actions"><button class="btn primary">Simpan mesej</button><a class="btn" href="?tab=mesej">Batal</a></div>
+  </form>
+  <?php else: ?>
+  <div style="display:flex;justify-content:flex-end;margin-bottom:10px"><a class="btn sm primary" href="?tab=mesej&baru=1">+ Mesej baharu</a></div>
+  <?php endif; ?>
+  <div class="tw card" style="padding:0"><table class="t">
+    <thead><tr><th>Mesej</th><th>Jenis</th><th>Kepada</th><th>Tempoh</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    <?php foreach ($msgs as $x): $on = in_array($x['id'], array_column(messages_live(), 'id'), true); ?>
+      <tr>
+        <td><b><?= e($x['tajuk']) ?></b><div style="color:var(--mut);font-size:13px;max-width:420px;white-space:pre-wrap"><?= e(mb_strimwidth($x['isi'], 0, 160, '…')) ?></div><?php if ($x['pautan']): ?><div style="font-size:12.5px"><a href="<?= e($x['pautan']) ?>" target="_blank" rel="noopener"><?= e($x['pautan']) ?></a></div><?php endif; ?></td>
+        <td><?= e(MSG_KIND[$x['jenis']] ?? $x['jenis']) ?></td>
+        <td><?= $x['sasaran'] ? e(implode(', ', array_map(fn($t) => MSG_TARGET[$t], $x['sasaran']))) : 'Semua' ?></td>
+        <td style="white-space:nowrap"><?= $x['mula'] ? e(date('j/n/y', strtotime($x['mula']))) : 'Serta-merta' ?><br><span style="color:var(--mut)">hingga <?= $x['tamat'] ? e(date('j/n/y', strtotime($x['tamat']))) : '—' ?></span></td>
+        <td><span class="badge <?= $on ? 'selesai' : (empty($x['aktif']) ? 'batal' : 'baru') ?>"><?= $on ? 'Sedang dihantar' : (empty($x['aktif']) ? 'Tidak aktif' : 'Dijadualkan / tamat') ?></span></td>
+        <td><div class="actions">
+          <a class="btn sm" href="?tab=mesej&ubah=<?= e(rawurlencode($x['id'])) ?>">Ubah</a>
+          <form method="post"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="mesej_aktif"><input type="hidden" name="id" value="<?= e($x['id']) ?>"><button class="btn sm"><?= empty($x['aktif']) ? 'Aktifkan' : 'Nyahaktif' ?></button></form>
+          <form method="post" onsubmit="return confirm('Padam mesej ini? Ia akan ditarik balik daripada aplikasi pengguna.')"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="mesej_padam"><input type="hidden" name="id" value="<?= e($x['id']) ?>"><button class="btn sm">Padam</button></form>
+        </div></td>
+      </tr>
+    <?php endforeach; if (!$msgs): ?><tr><td colspan="6" style="text-align:center;color:var(--mut);padding:30px">Belum ada mesej. Tekan "+ Mesej baharu".</td></tr><?php endif; ?>
     </tbody></table></div>
 
 <?php elseif ($tab === 'tetapan'): ?>

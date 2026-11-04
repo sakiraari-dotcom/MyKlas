@@ -2,6 +2,14 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.0.5 (belum diterbitkan)
+- **Mesej daripada pembangun** kini diambil dari laman jualan (admin › Mesej kepada Pengguna):
+  - mesej disasarkan ikut pengguna: percubaan, Basic, Advance atau percubaan tamat;
+  - notifikasi Windows dipaparkan untuk mesej baharu; klik untuk membuka menu Mesej;
+  - mesej yang diubah oleh admin dikemas kini dalam aplikasi, dan mesej yang dipadam ditarik balik;
+  - butang "Semak mesej baharu" di menu Mesej Pembangun.
+- Laman jualan: tab **Mesej kepada pengguna** di panel admin (tajuk, isi, jenis, pautan, sasaran, tempoh paparan, aktif/nyahaktif, statistik semakan harian).
+
 ## 1.0.4 (belum diterbitkan)
 - Warna subjek kini **10 pilihan**: Hitam, Emas, Biru, Hijau, Merah bata, Coklat, Ungu, Biru hijau, Oren, Merah jambu.
 - **Warna putih dibuang**. Subjek sedia ada yang berwarna putih ditukar secara automatik kepada Ungu.

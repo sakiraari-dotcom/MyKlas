@@ -214,3 +214,19 @@ Satu key untuk satu komputer. Simpan emel ini untuk rujukan.
 
 Halaman pesanan: " . base_url() . "/pesanan.php?no={$o['no']}&t={$o['t']}");
 }
+
+// ---------- Mesej kepada pengguna aplikasi ----------
+const MSG_KIND = ['info' => 'Info', 'update' => 'Kemas kini', 'promo' => 'Tawaran'];
+const MSG_TARGET = ['percubaan' => 'Pengguna percubaan', 'basic' => 'Pakej Basic', 'advance' => 'Pakej Advance', 'tamat' => 'Percubaan tamat'];
+function messages_all(): array { return read_json('mesej.json', []); }
+/** Mesej yang sedang aktif untuk sasaran tertentu (null = semua). */
+function messages_live(?string $target = null): array {
+    $today = date('Y-m-d');
+    return array_values(array_filter(messages_all(), function ($m) use ($today, $target) {
+        if (empty($m['aktif'])) return false;
+        if (!empty($m['mula']) && $m['mula'] > $today) return false;
+        if (!empty($m['tamat']) && $m['tamat'] < $today) return false;
+        if ($target && !empty($m['sasaran']) && !in_array($target, $m['sasaran'], true)) return false;
+        return true;
+    }));
+}

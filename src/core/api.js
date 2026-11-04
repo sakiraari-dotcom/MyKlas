@@ -808,7 +808,22 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
 
   // ---------- Mesej pembangun ----------
   H['messages.list'] = () => q('SELECT * FROM dev_messages ORDER BY received_at DESC').all();
-  H['messages.store'] = ({ items }) => { for (const m of items || []) q('INSERT OR IGNORE INTO dev_messages(id,title,body,kind,url) VALUES(?,?,?,?,?)').run(String(m.id), m.title, m.body || '', m.kind || 'info', m.url || null); return true; };
+  /** Simpan mesej daripada pembangun. replace=true: senarai ialah senarai penuh yang aktif — mesej yang ditarik balik dibuang. Pulang mesej baharu. */
+  H['messages.store'] = ({ items, replace = false }) => {
+    const fresh = [];
+    tx(() => {
+      const ids = (items || []).map((m) => String(m.id));
+      for (const m of items || []) {
+        if (!m || !m.id || !m.title) continue;
+        const ex = q('SELECT id FROM dev_messages WHERE id=?').get(String(m.id));
+        if (ex) q('UPDATE dev_messages SET title=?, body=?, kind=?, url=? WHERE id=?').run(String(m.title), String(m.body || ''), m.kind || 'info', m.url || null, String(m.id));
+        else { q('INSERT INTO dev_messages(id,title,body,kind,url) VALUES(?,?,?,?,?)').run(String(m.id), String(m.title), String(m.body || ''), m.kind || 'info', m.url || null); fresh.push({ id: String(m.id), title: String(m.title), body: String(m.body || '') }); }
+      }
+      if (replace) { const all = q('SELECT id FROM dev_messages').all().map((r) => r.id); for (const id of all) if (!ids.includes(id)) q('DELETE FROM dev_messages WHERE id=?').run(id); }
+    });
+    if (fresh.length) emit('messages', fresh);
+    return fresh;
+  };
   H['messages.read'] = ({ id }) => { q('UPDATE dev_messages SET read=1 WHERE id=?').run(id); return true; };
 
   // ---------- Sandaran ----------

@@ -7,8 +7,11 @@ export default function Mesej() {
   const [open, setOpen] = useState(null);
   const pick = async (m) => { setOpen(m.id); if (!m.read) { await api('messages.read', { id: m.id }); list.reload(); app.refresh(); } };
   const cur = (list.data || []).find((m) => m.id === open);
+  const [busy, setBusy] = useState(false);
+  const check = async () => { setBusy(true); try { await sys('messages.fetch'); await list.reload(); app.refresh(); app.toast('Mesej dikemas kini'); } catch { app.toast('Tidak dapat menyemak — pastikan komputer dalam talian'); } setBusy(false); };
   return (
-    <Page title="Mesej daripada Pembangun" crumb="Pengumuman, kemas kini dan tawaran MyKlas · diterima apabila komputer dalam talian">
+    <Page title="Mesej daripada Pembangun" crumb="Pengumuman, kemas kini dan tawaran MyKlas · diterima apabila komputer dalam talian"
+      actions={<Btn onClick={check} disabled={busy}>{busy ? 'Menyemak…' : 'Semak mesej baharu'}</Btn>}>
       <div className="grid" style={{ gridTemplateColumns: 'minmax(260px,360px) minmax(0,1fr)', alignItems: 'start' }}>
         <Card pad={false}>
           {(list.data || []).map((m) => <button key={m.id} onClick={() => pick(m)} className="col" style={{ width: '100%', gap: 2, padding: '10px 18px', border: 0, borderTop: '1px solid var(--line-3)', background: m.id === open ? 'var(--gold-tt)' : 'transparent', cursor: 'pointer', textAlign: 'left', color: 'var(--ink)' }}>
