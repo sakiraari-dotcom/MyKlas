@@ -14,6 +14,6 @@ return [
     'admin_email'    => 'sakira.ari@gmail.com',
 
     // Emel PENGHANTAR (sebaiknya emel pada domain hosting anda, cth. jualan@domainanda.my — cipta dalam cPanel › Email Accounts).
-    'from_email'     => 'jualan@myklas.my',
+    'from_email'     => 'noreply@bijakbizzi.com',
     'from_name'      => 'MyKlas',
 ];

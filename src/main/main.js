@@ -131,7 +131,7 @@ ipcMain.handle('api', async (_e, name, args) => {
 
 const SYS = {
   openExternal: ({ url }) => { if (/^(https?:|mailto:|whatsapp:)/.test(url)) shell.openExternal(url); return true; },
-  config: () => ({ landingUrl: config.landingUrl || 'https://myklas.my', supportEmail: 'sakira.ari@gmail.com', driveConfigured: drive.configured(), serviceConfigured: !!config.serviceUrl, platform: process.platform }),
+  config: () => ({ landingUrl: config.landingUrl || 'https://myklass.bijakbizzi.com', supportEmail: 'sakira.ari@gmail.com', driveConfigured: drive.configured(), serviceConfigured: !!config.serviceUrl, platform: process.platform }),
   openFile: async ({ filters, title }) => {
     const r = await dialog.showOpenDialog(win, { title, properties: ['openFile'], filters });
     if (r.canceled || !r.filePaths[0]) return null;

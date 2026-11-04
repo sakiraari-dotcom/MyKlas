@@ -28,7 +28,7 @@ const api = createApi({ db, license, paths: { dataDir }, emit, now: () => new Da
 const scan = new ScanServer({ api, port: 18800, onEvent: emit });
 
 const SYS = {
-  config: () => ({ landingUrl: 'https://myklas.my', supportEmail: 'sakira.ari@gmail.com', driveConfigured: false, serviceConfigured: false, platform: 'web' }),
+  config: () => ({ landingUrl: 'https://myklass.bijakbizzi.com', supportEmail: 'sakira.ari@gmail.com', driveConfigured: false, serviceConfigured: false, platform: 'web' }),
   'scan.open': ({ exam_id, address }) => scan.openSession(exam_id, address || '127.0.0.1'),
   'scan.close': ({ token }) => { scan.closeSession(token); return true; },
   'scan.addresses': () => lanAddresses(),

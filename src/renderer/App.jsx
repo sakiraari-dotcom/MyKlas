@@ -62,7 +62,7 @@ export default function App() {
     toast: (msg, kind) => setToast({ msg, kind }),
     fail: (e) => setToast({ msg: e && e.message ? e.message : String(e), kind: 'err', ms: 5000 }),
     openUpgrade: (f) => setUpgrade(f || true), openSearch: () => setSearch(true), go,
-    buy: () => sys('openExternal', { url: cfg.landingUrl || 'https://myklas.my' }),
+    buy: () => sys('openExternal', { url: cfg.landingUrl || 'https://myklass.bijakbizzi.com' }),
   }), [boot, refresh, cfg]);
 
   if (!boot) return <Loading />;
