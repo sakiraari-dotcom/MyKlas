@@ -17,6 +17,7 @@ export default function CetakOMR({ query }) {
   const [q, setQ] = useState(40);
   const [opts, setOpts] = useState(4);
   const [mode, setMode] = useState('siap');
+  const [idMode, setIdMode] = useState('siap'); // 'siap' = bulatan nombor murid dihitamkan oleh sistem, 'murid' = murid hitamkan sendiri
   const [copies, setCopies] = useState(35);
   const [subject, setSubject] = useState('');
   const [title, setTitle] = useState('');
@@ -49,7 +50,7 @@ export default function CetakOMR({ query }) {
       const base = { subject, exam: title, code: title, school: app.school };
       const out = [];
       if (siap) {
-        for (const s of studs) out.push(await api('omr.formSvg', { questions: q, options: opts, show, header: { ...base, name: `${s.name}   (No. ${pad2(s.no)})`, cls: cls?.name } }));
+        for (const s of studs) out.push(await api('omr.formSvg', { questions: q, options: opts, show, header: { ...base, name: `${s.name}   (No. ${pad2(s.no)})`, cls: cls?.name, idNo: idMode === 'siap' && s.no != null ? s.no : null } }));
       } else {
         // Borang kosong: murid tulis nama, kelas & subjek sendiri — satu borang diulang
         const one = await api('omr.formSvg', { questions: q, options: opts, show, header: { exam: title, code: title, school: app.school } });
@@ -59,7 +60,7 @@ export default function CetakOMR({ query }) {
       if (alive) { setSvgs(out); setView(0); }
     })().catch(app.fail);
     return () => { alive = false; };
-  }, [studs, mode, copies, q, opts, subject, title, show]); // eslint-disable-line
+  }, [studs, mode, idMode, copies, q, opts, subject, title, show]); // eslint-disable-line
 
   const pages = useMemo(() => {
     const p = []; if (svgs) for (let i = 0; i < svgs.length; i += half ? 2 : 1) p.push(svgs.slice(i, i + (half ? 2 : 1)));
@@ -71,7 +72,7 @@ export default function CetakOMR({ query }) {
 
   const summary = needClass ? 'Pilih kelas untuk mencetak borang bernama.'
     : emptyClass ? `Kelas ${cls?.name || ''} belum ada murid — tambah murid atau pilih "Borang kosong".`
-      : `${q} soalan · pilihan ${optLabel} · ${siap ? `${nForms} borang bernama untuk ${cls?.name || ''}${subject ? ` (${subject})` : ''}` : `${nForms} borang kosong`}`
+      : `${q} soalan · pilihan ${optLabel} · ${siap ? `${nForms} borang bernama untuk ${cls?.name || ''}${subject ? ` (${subject})` : ''}${show.id ? (idMode === 'siap' ? ' · nombor murid dihitamkan siap' : ' · murid hitamkan nombor sendiri') : ''}` : `${nForms} borang kosong`}`
         + (half ? ` · 2 borang setiap A4 (gunting di tengah) → ${pages.length} helai A4` : ` · 1 borang setiap A4 → ${pages.length} helai A4`);
   const cur = pages[Math.min(view, Math.max(0, pages.length - 1))];
   const previewNote = !pages.length ? '' : half
@@ -170,6 +171,19 @@ export default function CetakOMR({ query }) {
                 </button>
               ))}
             </div>
+            {siap && show.id && (
+              <>
+                <span style={{ ...H, paddingTop: 4 }}>Nombor murid pada borang</span>
+                <div role="radiogroup" aria-label="Nombor murid pada borang" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {[['siap', 'Dihitamkan siap oleh sistem', 'Bulatan nombor murid dicetak hitam — murid tidak perlu menghitamkan nombor'], ['murid', 'Murid hitamkan sendiri', 'Bulatan dibiarkan kosong — borang boleh diedar tanpa ikut nama']].map(([v, t, d]) => (
+                    <button key={v} type="button" role="radio" aria-checked={idMode === v} onClick={() => setIdMode(v)}
+                      style={{ ...choice(idMode === v), textAlign: 'left', minHeight: 56, borderRadius: 10, padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <span style={{ fontSize: 14, fontWeight: 700 }}>{t}</span><span style={{ fontSize: 12, color: 'var(--mut)' }}>{d}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
             {!siap && (
               <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                 <span style={{ fontSize: 13, fontWeight: 600 }}>Bilangan salinan</span>

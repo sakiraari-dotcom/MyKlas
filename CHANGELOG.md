@@ -2,6 +2,14 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.0.11 (belum diterbitkan) · Dua mod nombor murid pada borang bernama
+- Pilihan baharu **Nombor murid pada borang** apabila "Cetak nama murid siap" dipilih:
+  - **Dihitamkan siap oleh sistem**: bulatan Puluh/Sa dicetak hitam mengikut Bil. murid, dan tajuk kotak bertulis "dicetak siap — jangan ubah"; murid tidak perlu menghitamkan nombor;
+  - **Murid hitamkan sendiri**: bulatan dibiarkan kosong, jadi borang boleh diedar tanpa ikut nama.
+- Borang kosong sentiasa tanpa nombor tercetak, untuk murid baharu yang belum ada nombor.
+- Pengimbas membaca bulatan bercetak tanpa perubahan pada enjin. Ujian 60 gambar condong (20/40/60 soalan) lulus 60/60.
+- Idea baharu, tiada dalam mockup.
+
 ## 1.0.10 (belum diterbitkan) · Skrin Cetak Borang OMR ikut mockup (A26)
 - **Skrin Cetak Borang dibina semula** ikut mockup "Cetak Borang OMR":
   - pilihan **Bilangan soalan** 20 / 40 / 60 dan **Pilihan jawapan** A–D / A–E;

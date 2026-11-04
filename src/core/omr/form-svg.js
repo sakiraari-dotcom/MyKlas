@@ -15,13 +15,16 @@ try {
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
+const pad = (n) => String(Number(n)).padStart(2, '0');
+// Bulatan nombor murid yang dihitamkan oleh pencetak (penuh, hitam pekat)
+const PRINTED = { shade: '#000', coverage: 1 };
 const INK = '#141414', MUT = '#4A463F', GOLD = '#C9A227', GOLD_T = '#F6EED8';
 
 /**
  * @param {object} o
  * @param {number} o.questions 20 | 40 | 60
  * @param {number} [o.options] 4 | 5
- * @param {object} [o.header] { name, cls, subject, exam, school, code }
+ * @param {object} [o.header] { name, cls, subject, exam, school, code, idNo } — idNo: nombor murid yang dihitamkan siap oleh pencetak
  * @param {object} [o.fill] untuk ujian: { no: '09', set: 'A', answers: ['A','C',...] , shade, coverage }
  * @param {object} [o.show] ruang pilihan: { date, id, set } — lalai semua dipaparkan
  */
@@ -84,12 +87,16 @@ function formSvg({ questions = 40, options = 4, header = {}, fill = null, show =
   // ---- Nombor murid & Set ----
   const I = B.id;
   out.push(`<rect x="${I.x1}" y="${I.y1}" width="${I.x2 - I.x1}" height="${I.y2 - I.y1}" fill="none" stroke="${INK}" stroke-width="0.4"/>`);
-  const idTitle = S.id ? (half ? 'NOMBOR MURID' : 'NOMBOR MURID (Bil. dalam senarai kelas)') : (S.set ? 'SET KERTAS SOALAN' : 'PADANAN MURID');
+  const pre = S.id && header.idNo != null && header.idNo !== '' && Number(header.idNo) >= 0 && Number(header.idNo) <= 99 ? pad(header.idNo) : null;
+  const idTitle = S.id ? (pre ? (half ? 'NOMBOR MURID · dicetak siap, jangan ubah' : 'NOMBOR MURID · dicetak siap — jangan ubah') : (half ? 'NOMBOR MURID' : 'NOMBOR MURID (Bil. dalam senarai kelas)')) : (S.set ? 'SET KERTAS SOALAN' : 'PADANAN MURID');
   t(I.x1 + 3, I.y1 + (half ? 5 : 5.6), half ? 2.9 : 3.3, idTitle, 'font-weight="700"');
-  const noStr = fill && fill.no != null ? String(fill.no).padStart(2, '0') : null;
+  const noStr = fill && fill.no != null ? pad(fill.no) : null;
   if (S.id) {
     for (const row of L.idRows) t(I.x1 + 3, row.y + 1.1, half ? 2.8 : 3.1, row.label, `font-weight="600" fill="${MUT}"`);
-    for (const b of L.idBubbles) out.push(bubble(b.x, b.y, L.r, String(b.digit), noStr && Number(noStr[b.pos]) === b.digit ? fill : null, true));
+    for (const b of L.idBubbles) {
+      const mark = pre && Number(pre[b.pos]) === b.digit ? PRINTED : (noStr && Number(noStr[b.pos]) === b.digit ? fill : null);
+      out.push(bubble(b.x, b.y, L.r, String(b.digit), mark, true));
+    }
   } else {
     // Tiada bulatan nombor murid — guru memadankan murid semasa imbasan
     t(I.x1 + 3, L.idRows[0].y + 1, half ? 2.7 : 3, 'Bulatan nombor murid tidak digunakan.', `fill="${MUT}"`);
