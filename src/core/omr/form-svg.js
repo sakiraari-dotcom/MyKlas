@@ -23,8 +23,10 @@ const INK = '#141414', MUT = '#4A463F', GOLD = '#C9A227', GOLD_T = '#F6EED8';
  * @param {number} [o.options] 4 | 5
  * @param {object} [o.header] { name, cls, subject, exam, school, code }
  * @param {object} [o.fill] untuk ujian: { no: '09', set: 'A', answers: ['A','C',...] , shade, coverage }
+ * @param {object} [o.show] ruang pilihan: { date, id, set } — lalai semua dipaparkan
  */
-function formSvg({ questions = 40, options = 4, header = {}, fill = null }) {
+function formSvg({ questions = 40, options = 4, header = {}, fill = null, show = {} }) {
+  const S = { date: show.date !== false, id: show.id !== false, set: show.set !== false };
   const L = layout(questions, options);
   const { w, h } = L.page;
   const half = L.half;
@@ -60,7 +62,11 @@ function formSvg({ questions = 40, options = 4, header = {}, fill = null }) {
     if (val) t(lx + 1.5, y - 0.6, half ? 3.2 : 3.6, esc(val), 'font-weight="600"');
   };
   field('Nama Murid', X1, X2, B.info.name, header.name);
-  if (half) {
+  if (!S.date) {
+    const mid = half ? X1 + (X2 - X1) * 0.42 : 92;
+    field('Kelas', X1, mid - 4, B.info.row2, header.cls);
+    field('Subjek', mid, X2, B.info.row2, header.subject);
+  } else if (half) {
     const cw3 = (X2 - X1 - 8) / 3;
     field('Kelas', X1, X1 + cw3, B.info.row2, header.cls);
     field('Subjek', X1 + cw3 + 4, X1 + 2 * cw3 + 4, B.info.row2, header.subject);
@@ -78,16 +84,27 @@ function formSvg({ questions = 40, options = 4, header = {}, fill = null }) {
   // ---- Nombor murid & Set ----
   const I = B.id;
   out.push(`<rect x="${I.x1}" y="${I.y1}" width="${I.x2 - I.x1}" height="${I.y2 - I.y1}" fill="none" stroke="${INK}" stroke-width="0.4"/>`);
-  t(I.x1 + 3, I.y1 + (half ? 5 : 5.6), half ? 2.9 : 3.3, half ? 'NOMBOR MURID' : 'NOMBOR MURID (Bil. dalam senarai kelas)', 'font-weight="700"');
+  const idTitle = S.id ? (half ? 'NOMBOR MURID' : 'NOMBOR MURID (Bil. dalam senarai kelas)') : (S.set ? 'SET KERTAS SOALAN' : 'PADANAN MURID');
+  t(I.x1 + 3, I.y1 + (half ? 5 : 5.6), half ? 2.9 : 3.3, idTitle, 'font-weight="700"');
   const noStr = fill && fill.no != null ? String(fill.no).padStart(2, '0') : null;
-  for (const row of L.idRows) t(I.x1 + 3, row.y + 1.1, half ? 2.8 : 3.1, row.label, `font-weight="600" fill="${MUT}"`);
-  for (const b of L.idBubbles) out.push(bubble(b.x, b.y, L.r, String(b.digit), noStr && Number(noStr[b.pos]) === b.digit ? fill : null, true));
-  const sepY = (L.idRows[1].y + L.setRow.y) / 2 + 0.3;
-  out.push(`<line x1="${I.x1 + 3}" y1="${sepY}" x2="${I.x2 - 3}" y2="${sepY}" stroke="#BDBDBD" stroke-width="0.25"/>`);
-  t(I.x1 + 3, L.setRow.y + 1.1, half ? 2.8 : 3.1, 'Set', `font-weight="600" fill="${MUT}"`);
-  for (const b of L.setBubbles) out.push(bubble(b.x, b.y, L.r, b.opt, fill && fill.set === b.opt ? fill : null));
-  const last = L.setBubbles[L.setBubbles.length - 1];
-  t(last.x + L.r + 2.5, L.setRow.y + 1, half ? 2.7 : 3.1, 'Set kertas soalan', `fill="${MUT}"`);
+  if (S.id) {
+    for (const row of L.idRows) t(I.x1 + 3, row.y + 1.1, half ? 2.8 : 3.1, row.label, `font-weight="600" fill="${MUT}"`);
+    for (const b of L.idBubbles) out.push(bubble(b.x, b.y, L.r, String(b.digit), noStr && Number(noStr[b.pos]) === b.digit ? fill : null, true));
+  } else {
+    // Tiada bulatan nombor murid — guru memadankan murid semasa imbasan
+    t(I.x1 + 3, L.idRows[0].y + 1, half ? 2.7 : 3, 'Bulatan nombor murid tidak digunakan.', `fill="${MUT}"`);
+    t(I.x1 + 3, L.idRows[1].y + 1, half ? 2.7 : 3, 'Guru memadankan nama murid semasa imbasan.', `fill="${MUT}"`);
+  }
+  if (S.set) {
+    if (S.id) {
+      const sepY = (L.idRows[1].y + L.setRow.y) / 2 + 0.3;
+      out.push(`<line x1="${I.x1 + 3}" y1="${sepY}" x2="${I.x2 - 3}" y2="${sepY}" stroke="#BDBDBD" stroke-width="0.25"/>`);
+    }
+    t(I.x1 + 3, L.setRow.y + 1.1, half ? 2.8 : 3.1, 'Set', `font-weight="600" fill="${MUT}"`);
+    for (const b of L.setBubbles) out.push(bubble(b.x, b.y, L.r, b.opt, fill && fill.set === b.opt ? fill : null));
+    const last = L.setBubbles[L.setBubbles.length - 1];
+    t(last.x + L.r + 2.5, L.setRow.y + 1, half ? 2.7 : 3.1, 'Set kertas soalan', `fill="${MUT}"`);
+  }
 
   if (half) {
     // Arahan ringkas di bahagian bawah kotak nombor murid

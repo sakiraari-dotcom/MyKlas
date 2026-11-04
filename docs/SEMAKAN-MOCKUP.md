@@ -65,7 +65,7 @@ Nota keputusan: mockup dihasilkan **sebelum** beberapa keputusan terkemudian dib
   - kotak **KEGUNAAN GURU · Markah __/40**.
   
   *Menambah baris Set memerlukan perubahan pada enjin pengecaman OMR, diikuti ujian semula.*
-- A26 🟡 Tetapan cetak:
+- A26 ✅ Tetapan cetak (siap 1.0.10):
   - togol ruang maklumat (Tarikh, Bulatan No. Murid, Bulatan Set);
   - **Bilangan salinan**;
   - **Ringkasan cetakan**;

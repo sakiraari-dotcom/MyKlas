@@ -2,6 +2,20 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.0.10 (belum diterbitkan) · Skrin Cetak Borang OMR ikut mockup (A26)
+- **Skrin Cetak Borang dibina semula** ikut mockup "Cetak Borang OMR":
+  - pilihan **Bilangan soalan** 20 / 40 / 60 dan **Pilihan jawapan** A–D / A–E;
+  - **Ruang maklumat pada borang**: Nama, Kelas dan Subjek wajib; **Tarikh**, **Bulatan Nombor Murid** dan **Bulatan Set Soalan** boleh ditutup;
+  - **Ujian (skema jawapan)**, Kelas (dengan bilangan murid) dan Subjek, serta pilihan "Ujian baharu…";
+  - **Cara isi**: "Cetak nama murid siap" atau "Borang kosong" dengan **Bilangan salinan**;
+  - kotak **Ringkasan cetakan** dan butang **Cetak N Helai**;
+  - **Pratonton A4** satu helai, dengan garis "✂ Gunting di sini" untuk borang 20 soalan.
+- Idea baharu (tiada dalam mockup):
+  - butang ‹ › untuk melihat helai lain dalam pratonton;
+  - medan Tajuk / kod ujian bagi borang umum;
+  - amaran apabila bulatan nombor murid ditutup.
+- Borang tanpa bulatan nombor murid memaparkan "Guru memadankan nama murid semasa imbasan". Hasil imbasan disimpan sebagai **perlu semak**.
+
 ## 1.0.9 (belum diterbitkan) · Borang OMR baharu ikut mockup (A25)
 - **Borang OMR direka semula** ikut mockup "Borang OMR 40/60" dan "Borang OMR 20":
   - logo dan tajuk, kod borang **MK-OMR-20/40/60**, dan Kod Ujian;

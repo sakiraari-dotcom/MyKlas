@@ -550,7 +550,7 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
     q("UPDATE exam_results SET answers=?, score=?, percent=?, needs_review=0, flags='[]' WHERE id=?").run(JSON.stringify(ans), g.correct, g.percent, result_id);
     return g;
   };
-  H['omr.formSvg'] = ({ questions, options = 4, header = {} }) => formSvg({ questions, options, header });
+  H['omr.formSvg'] = ({ questions, options = 4, header = {}, show = {} }) => formSvg({ questions, options, header, show });
   H['omr.layout'] = ({ questions, options = 4 }) => layout(questions, options);
   H['omr.monthlyUsage'] = () => {
     const m = iso().slice(0, 7);
