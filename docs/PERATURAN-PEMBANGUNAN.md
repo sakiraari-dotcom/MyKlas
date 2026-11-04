@@ -11,7 +11,9 @@ Arahan pembangun (Ts Abd Rahman), 4 Nov 2026. Peraturan ini mengatasi arahan "mo
 ## 2. Setiap pembetulan
 1. Semak mockup (perkara 1).
 2. Bina dan **uji**: ujian automatik dan tangkapan skrin.
-3. **Naikkan versi** satu langkah (contohnya 1.0.6 → 1.0.7) dalam `package.json`.
+3. **Naikkan versi** satu langkah dalam `package.json`.
+   - Digit terakhir hanya 0–9. Selepas 9, naikkan digit tengah dan mulakan semula dari 0 (contohnya 1.1.9 → 1.2.0).
+   - Arahan 4 Nov 2026: selepas 1.0.11, versi seterusnya ialah **1.1.0**.
 4. Catat perubahan dalam `CHANGELOG.md`.
 5. **Tolak ke GitHub** (`sakiraari-dotcom/MyKlas`, cabang `main`) secara automatik.
 6. **JANGAN bina .exe atau terbitkan Release** sehingga pembangun memberi arahan.
