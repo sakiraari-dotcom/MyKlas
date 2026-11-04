@@ -56,6 +56,7 @@ function KeyForm({ onDone, compact, full }) {
   );
   return (
     <div className="col" style={{ gap: full ? 16 : 10 }}>
+      {full && <div className="col" style={{ gap: 6 }}><h2 style={{ margin: 0, fontSize: 24 }}>Aktifkan MyKlas</h2><span style={{ fontSize: 14, color: 'var(--mut)', lineHeight: 1.5 }}>Masukkan key lesen yang anda terima selepas pembelian. Key bermula dengan <b style={{ color: 'var(--ink)' }}>DSMK</b>.</span></div>}
       <label className="col" style={{ gap: 8 }}>
         <span className="lbl">Key lesen</span>
         <input className="inp mono" value={key} onChange={(e) => { setKey(e.target.value); setErr(''); }} placeholder="DSMK-000000-XXXX" spellCheck={false} autoComplete="off" aria-invalid={!!err}
@@ -80,14 +81,15 @@ function KeyForm({ onDone, compact, full }) {
       <Btn kind={fmtOk ? 'gold' : ''} size="lg" disabled={!fmtOk || busy} onClick={submit}>{busy ? 'Menyemak…' : 'Aktifkan & Semak Dalam Talian'}</Btn>
       {full && <>
         <div className="row between" style={{ fontSize: 13 }}><a href="#" onClick={(e) => { e.preventDefault(); app.buy(); }} style={{ fontWeight: 600 }}>Belum ada key? Beli lesen</a><a href="mailto:sakira.ari@gmail.com?subject=Bantuan%20Pengaktifan%20MyKlas" style={{ fontWeight: 600 }}>Bantuan: sakira.ari@gmail.com</a></div>
-        <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.55, borderTop: '1px solid var(--line-2)', paddingTop: 12 }}>Pengaktifan kali pertama memerlukan internet untuk menyemak key dan mendaftarkan komputer ini. Selepas itu MyKlas berfungsi tanpa internet, dan menyemak lesen secara senyap setiap kali komputer bersambung ke internet. Satu key untuk satu komputer — untuk tukar komputer, hubungi pembangun.</span>
+        <span style={{ fontSize: 12, color: 'var(--mut)', lineHeight: 1.55, borderTop: '1px solid var(--line-2)', paddingTop: 12 }}>Pengaktifan kali pertama memerlukan internet untuk menyemak key dan mendaftarkan komputer ini. Selepas itu MyKlas berfungsi tanpa internet, dan menyemak lesen secara senyap setiap kali komputer bersambung ke internet. Satu key untuk satu komputer — untuk tukar komputer, nyahaktif dahulu di Tetapan › Lesen.</span>
       </>}
     </div>
   );
 }
 export { KeyForm };
 
-function Split({ children }) {
+function Split({ children, aktif }) {
+  const app = useApp();
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', minHeight: '100%', background: '#141414' }}>
       <section style={{ flex: '1 1 420px', color: '#fff', padding: '56px 48px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 24 }}>
@@ -95,10 +97,10 @@ function Split({ children }) {
         <div className="col" style={{ maxWidth: 440, gap: 14 }}>
           <h1 style={{ margin: 0, fontSize: 36, lineHeight: 1.15 }}>Satu sistem untuk seluruh kerja guru.</h1>
           <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 10, color: '#E5E5E5' }}>
-            {['Murid, kelas & jadual peribadi', 'Anugerah bintang & kad bercetak', 'PBD, peperiksaan & imbas OMR dengan telefon', 'Berfungsi tanpa internet — data kekal di komputer anda'].map((x) => <li key={x} className="row" style={{ gap: 10 }}><span style={{ width: 8, height: 8, background: '#C9A227' }} />{x}</li>)}
+            {['Murid, kelas & jadual peribadi', 'Anugerah bintang & kad bercetak', 'PBD, peperiksaan & imbas OMR', aktif ? 'Berfungsi tanpa internet selepas diaktifkan' : 'Berfungsi tanpa internet — data kekal di komputer anda'].map((x) => <li key={x} className="row" style={{ gap: 10 }}><span style={{ width: 8, height: 8, background: '#C9A227' }} />{x}</li>)}
           </ul>
         </div>
-        <span style={{ fontSize: 12, color: '#8F8F8F' }}>© 2026 MyKlas · Ts Abd Rahman. Hak cipta terpelihara. · sakira.ari@gmail.com</span>
+        <span style={{ fontSize: 12, color: '#8F8F8F' }}>Versi {app.version} · © 2026 MyKlas · Ts Abd Rahman. Hak cipta terpelihara. · sakira.ari@gmail.com</span>
       </section>
       <main style={{ flex: '1.2 1 520px', background: 'var(--bg)', padding: '56px 48px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div style={{ width: '100%', maxWidth: 540 }}>{children}</div>
@@ -118,7 +120,7 @@ export function Welcome() {
   };
   const end = new Date(Date.now() + 60 * 864e5);
   return (
-    <Split>
+    <Split aktif={mode === 'key'}>
       {mode === 'choose' ? (
         <div className="col" style={{ gap: 14 }}>
           <h2 style={{ margin: '0 0 4px', fontSize: 26 }}>Selamat datang, cikgu.</h2>
@@ -134,10 +136,13 @@ export function Welcome() {
           <div className="note">Kali pertama memerlukan internet untuk mendaftar tempoh percubaan bagi komputer ini. Percubaan tidak bermula semula jika MyKlas dipasang semula pada komputer yang sama.</div>
         </div>
       ) : (
-        <Card title="Aktifkan MyKlas" actions={<Btn size="sm" kind="ghost" onClick={() => setMode('choose')}>← Kembali</Btn>}>
-          <p style={{ margin: '0 0 14px', fontSize: 14, color: 'var(--mut)' }}>Masukkan key lesen yang anda terima selepas pembelian. Key bermula dengan <b style={{ color: 'var(--ink)' }}>DSMK</b>.</p>
-          <KeyForm full />
-        </Card>
+        <div className="col" style={{ gap: 10 }}>
+          <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => setMode('choose')}>← Kembali</button>
+          <div style={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 16, overflow: 'hidden' }}>
+            <div aria-hidden="true" style={{ height: 8, display: 'flex', flexDirection: 'column' }}><div style={{ flex: 1, background: '#FFFFFF' }} /><div style={{ flex: 1, background: '#C9A227' }} /><div style={{ flex: 1, background: '#141414' }} /></div>
+            <div style={{ padding: 32 }}><KeyForm full /></div>
+          </div>
+        </div>
       )}
     </Split>
   );
@@ -194,6 +199,15 @@ export function UpgradeModal({ onClose }) {
 export default function LesenPage() {
   const app = useApp();
   const L = app.license;
+  const [nyah, setNyah] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [nErr, setNErr] = useState('');
+  const doNyah = async () => {
+    setBusy(true); setNErr('');
+    try { const r = await api('license.deactivate'); if (!r.ok) setNErr(r.reason === 'rangkaian' ? 'Tiada internet. Nyahaktif memerlukan sambungan internet seketika.' : 'Nyahaktif gagal. Hubungi pembangun.'); else { setNyah(false); await app.refresh(); } }
+    catch (e) { setNErr(e.message); }
+    setBusy(false);
+  };
   return (
     <Page title="Lesen" crumb="Tetapan › Lesen">
       <div className="grid g2">
@@ -207,13 +221,25 @@ export default function LesenPage() {
           </div>
         </Card>
         {(L.mode !== 'active' || L.pkg === 'basic') && <Card title={L.pkg === 'basic' ? 'Masukkan key Advance' : 'Masukkan key lesen'}><KeyForm compact onDone={() => app.toast('MyKlas telah diaktifkan')} /></Card>}
+        {L.mode === 'active' && <Card title="Tukar komputer">
+          <div className="col" style={{ fontSize: 13.5, lineHeight: 1.6, gap: 10 }}>
+            <span>Satu key untuk satu komputer. Untuk memasang MyKlas di komputer baharu, <b>nyahaktif</b> lesen di komputer ini dahulu, kemudian masukkan key yang sama di komputer baharu.</span>
+            <span style={{ color: 'var(--mut)' }}>Sandarkan data dahulu (Drive & Sandaran) dan pulihkan di komputer baharu supaya data murid ikut sama.</span>
+            <Btn onClick={() => setNyah(true)} style={{ alignSelf: 'flex-start' }}>Nyahaktif lesen di komputer ini</Btn>
+          </div>
+        </Card>}
         <Card title="Bantuan">
           <div className="col" style={{ fontSize: 13.5, lineHeight: 1.6 }}>
-            <span>Satu key untuk satu komputer. Untuk tukar komputer, hubungi pembangun dengan ID komputer di atas.</span>
+            <span>Masalah lesen? Hubungi pembangun bersama ID komputer di atas.</span>
             <a href="mailto:sakira.ari@gmail.com?subject=Lesen%20MyKlas">sakira.ari@gmail.com</a>
           </div>
         </Card>
       </div>
+      {nyah && <Modal title="Nyahaktif lesen di komputer ini?" onClose={() => setNyah(false)} footer={<><Btn onClick={() => setNyah(false)}>Batal</Btn><Btn kind="danger" disabled={busy} onClick={doNyah}>{busy ? 'Menyemak…' : 'Nyahaktif'}</Btn></>}>
+        <p style={{ margin: 0, lineHeight: 1.6 }}>Key <b className="mono">{L.key}</b> akan dilepaskan daripada komputer ini (<span className="mono">{L.machineId}</span>) dan boleh diaktifkan di komputer lain.</p>
+        <div className="note warn">Selepas dinyahaktif, MyKlas di komputer ini dikunci sehingga key dimasukkan semula. Data murid tidak dipadam.</div>
+        {nErr && <div className="note warn" role="alert">{nErr}</div>}
+      </Modal>}
     </Page>
   );
 }
@@ -240,6 +266,7 @@ export function AmaranLesen({ onClose }) {
             </div>
             <div className="note ok" style={{ lineHeight: 1.5 }}><b>Data anda selamat.</b> Tiada data murid dipadam. Selepas {L.graceDaysLeft ?? 7} hari lagi, MyKlas dikunci sehingga lesen yang sah dimasukkan — semua data dibuka semula serta-merta selepas itu.</div>
             <div className="row" style={{ gap: 10 }}><Btn kind="primary" size="lg" style={{ flex: '1 1 180px' }} onClick={() => setMode('key')}>Masukkan Key Baharu</Btn><Btn kind="gold" size="lg" style={{ flex: '1 1 140px' }} onClick={app.buy}>Beli Lesen</Btn></div>
+            <span style={{ fontSize: 11, color: 'var(--mut)', textAlign: 'center', borderTop: '1px solid var(--line-2)', paddingTop: 12 }}>© 2026 MyKlas · Ts Abd Rahman. Hak cipta terpelihara.</span>
           </> : <>
             <h2 id="amaran-t" style={{ margin: 0, fontSize: 22 }}>Masukkan key baharu</h2>
             <KeyForm compact onDone={onClose} />

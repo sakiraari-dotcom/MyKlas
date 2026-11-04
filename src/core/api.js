@@ -72,6 +72,7 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
   H['license.status'] = () => license.status();
   H['license.startTrial'] = () => license.startTrial();
   H['license.activate'] = ({ key, name, school }) => license.activate(key, { name, school });
+  H['license.deactivate'] = () => license.deactivate();
   H['license.parse'] = ({ key }) => parseKey(key);
 
   // ---------- Profil & tugasan ----------

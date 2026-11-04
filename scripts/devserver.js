@@ -24,7 +24,7 @@ const started = Date.now();
 const license = new LicenseService({ db, now });
 const listeners = new Set();
 const emit = (type, payload) => { for (const l of listeners) l(type, payload); };
-const api = createApi({ db, license, paths: { dataDir }, emit, now: () => new Date(now()) });
+const api = createApi({ db, license, paths: { dataDir , version: require('../package.json').version }, emit, now: () => new Date(now()) });
 const scan = new ScanServer({ api, port: 18800, onEvent: emit });
 
 const SYS = {

@@ -11,4 +11,4 @@
 <link rel="stylesheet" href="<?= e(($root ?? '') . 'assets/style.css?v=5') ?>">
 </head>
 <body>
-<header class="top"><div class="wrap"><a class="brand" href="<?= e(($root ?? '') . './') ?>"><img src="<?= e(($root ?? '') . 'assets/logo-dark.svg') ?>" alt=""><span>My<b>Klas</b></span></a><?= $headerRight ?? '' ?></div></header>
+<?php if (isset($adminBar)): echo $adminBar; else: ?><header class="top"><div class="wrap"><a class="brand" href="<?= e(($root ?? '') . './') ?>"><img src="<?= e(($root ?? '') . 'assets/logo-dark.svg') ?>" alt=""><span>My<b>Klas</b></span></a><?= $headerRight ?? '' ?></div></header><?php endif; ?>

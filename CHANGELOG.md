@@ -2,6 +2,19 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.0.8 (belum diterbitkan) · B1 diselaraskan dengan mockup
+- **Nyahaktif lesen** di Tetapan › Lesen: guru boleh memindahkan lesen ke komputer lain sendiri (perlu internet). Komputer lama dikunci sehingga key dimasukkan semula.
+- Admin › Key & Lesen:
+  - **satu butang tindakan** bagi setiap baris, ikut mockup: Batalkan / Pulihkan / Set semula komputer (untuk "2 komputer");
+  - status **"Baharu"** bagi key yang belum diaktifkan;
+  - pemindahan yang sah tidak lagi ditanda "2 komputer".
+- Panel admin menggunakan **bar emas "MOD ADMIN"** dan menu bergaris ikut mockup (Pesanan · Harga Lesen · Mesej kepada Pengguna · Key & Lesen). Kad statistik pesanan dipaparkan di tab Pesanan sahaja.
+- Skrin Aktifkan:
+  - **jalur 3 warna** di atas kad;
+  - **nombor versi** di panel kiri;
+  - ayat pengenalan disembunyikan pada skrin berjaya.
+- Tetingkap Amaran: baris hak cipta ditambah.
+
 ## 1.0.7 (belum diterbitkan) · B1 Pelayan lesen (ikut mockup Penjana Key, Aktifkan Lesen, Amaran Key Tidak Sah)
 - **Pelayan lesen dalam talian** di laman jualan (`api/lesen.php`). **Satu key untuk satu komputer**:
   - pengaktifan kali pertama mendaftarkan ID komputer;

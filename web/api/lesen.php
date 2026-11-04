@@ -3,6 +3,7 @@
 //   {action:'trial',    machineId, start}                → {ok, start}
 //   {action:'activate', key, machineId, name, school}    → {ok, pkg} | {ok:false, reason: digunakan|dibatalkan|tidak-sah}
 //   {action:'check',    key, machineId}                  → {ok, pkg} | {ok:false, reason}
+//   {action:'deactivate', key, machineId}                → {ok}   (guru pindah ke komputer lain)
 // Satu key = satu komputer. Admin boleh Batalkan / Pulihkan / Set semula komputer di /admin/ › Key & Lesen.
 // © 2026 MyKlas · Ts Abd Rahman. Hak cipta terpelihara.
 require dirname(__DIR__) . '/lib.php';
@@ -50,6 +51,7 @@ if ($action === 'activate' || $action === 'check') {
             if (!$ids) $r['komputer'][] = ['id' => $mid, 'mula' => date('c'), 'akhir' => date('c')];
             else foreach ($r['komputer'] as &$c) if ($c['id'] === $mid) $c['akhir'] = date('c');
             unset($c);
+            $r['cubaan'] = array_values(array_filter($r['cubaan'], fn($x) => $x['id'] !== $mid)); // pemindahan sah
             $out = ['ok' => true, 'pkg' => $pkg];
         } else {
             // Key sudah didaftarkan pada komputer lain → rekod cubaan
@@ -62,6 +64,22 @@ if ($action === 'activate' || $action === 'check') {
         $all[$key] = $r;
         write_json('lesen.json', $all);
         return $out;
+    });
+    out($res);
+}
+if ($action === 'deactivate') {
+    $res = with_lock(function () use ($key, $mid) {
+        $all = licences();
+        if (!isset($all[$key])) return ['ok' => true];
+        $r = $all[$key];
+        $before = count($r['komputer']);
+        $r['komputer'] = array_values(array_filter($r['komputer'], fn($c) => $c['id'] !== $mid));
+        if (count($r['komputer']) === $before) return ['ok' => false, 'reason' => 'bukan-komputer-ini'];
+        $r['nyahaktif'][] = ['id' => $mid, 'masa' => date('c')];
+        $r['semakan'] = date('c');
+        $all[$key] = $r;
+        write_json('lesen.json', $all);
+        return ['ok' => true];
     });
     out($res);
 }

@@ -248,3 +248,15 @@ table.t th { font: 600 11.5px/1.2 'IBM Plex Mono', monospace; letter-spacing: .0
 .badge.warn2 { background: #FFF1EB; color: #9A3412; }
 
 [hidden] { display: none !important; }
+
+/* Admin · bar MOD ADMIN (ikut mockup) */
+.adm-bar { background: var(--gold); color: var(--ink); padding: 10px 32px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; font-size: 14px; }
+.adm-id { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.adm-id img { width: 43px; height: 36px; background: #fff; border-radius: 6px; padding: 3px; box-sizing: border-box; }
+.adm-pill { background: var(--ink); color: var(--gold); padding: 3px 10px; border-radius: 6px; font-size: 12px; letter-spacing: 1px; }
+.adm-who { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.adm-who a { color: var(--ink); font-weight: 700; }
+.adm-nav { background: #fff; border-bottom: 1px solid var(--line); padding: 0 32px; display: flex; flex-wrap: wrap; gap: 4px; }
+.adm-nav a { display: inline-flex; align-items: center; min-height: 48px; padding: 0 16px; color: var(--ink-2); font-size: 14px; font-weight: 600; text-decoration: none; border-bottom: 3px solid transparent; }
+.adm-nav a[aria-current="page"] { color: var(--ink); font-weight: 700; border-bottom-color: var(--gold); }
+@media (max-width: 560px) { .adm-bar, .adm-nav { padding-left: 16px; padding-right: 16px; } }

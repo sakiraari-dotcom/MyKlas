@@ -168,7 +168,12 @@ $all = array_reverse(orders());
 $count = array_count_values(array_column($all, 'status'));
 $revenue = array_sum(array_map(fn($o) => $o['status'] === 'selesai' ? $o['harga'] : 0, $all));
 $title = 'Admin';
-$headerRight = '<nav class="menu" style="display:flex;position:static;flex-direction:row;padding:0;background:none"><a href="../" target="_blank">Lihat laman ↗</a><a href="?keluar=1">Log keluar</a></nav>';
+$TABS = ['pesanan' => 'Pesanan', 'tetapan' => 'Harga Lesen', 'mesej' => 'Mesej kepada Pengguna', 'key' => 'Key &amp; Lesen'];
+$adminBar = '<div class="adm-bar"><span class="adm-id"><img src="../assets/logo-light.svg" alt="Logo MyKlas"><span class="adm-pill">MOD ADMIN</span>Panel pembangun MyKlas</span>'
+  . '<span class="adm-who"><span>Ts Abd Rahman · ' . e(cfg()['admin_email']) . '</span><a href="../" target="_blank">Lihat laman awam →</a><a href="?keluar=1">Log keluar</a></span></div>'
+  . '<nav class="adm-nav" aria-label="Menu admin">';
+foreach ($TABS as $k => $l) $adminBar .= '<a href="?tab=' . $k . '"' . ($tab === $k ? ' aria-current="page"' : '') . '>' . $l . '</a>';
+$adminBar .= '</nav>';
 require dirname(__DIR__) . '/partials/head.php';
 ?>
 <main class="page"><div class="wrap">
@@ -176,14 +181,16 @@ require dirname(__DIR__) . '/partials/head.php';
   <?php if (cfg()['key_secret'] === 'TUKAR-KEPADA-KEYSECRET-ANDA'): ?><div class="note warn" style="margin-bottom:16px"><b>key_secret belum ditetapkan</b> dalam config.php — key yang dijana TIDAK akan diterima oleh aplikasi.</div><?php endif; ?>
   <?php if ($flash): ?><div class="note <?= str_contains($flash, 'GAGAL') ? 'warn' : (str_starts_with($flash, '✓') ? 'ok' : '') ?>" style="margin-bottom:16px"><?= e($flash) ?></div><?php endif; ?>
 
+  <?php if ($tab === 'pesanan'): ?>
   <div class="grid g4" style="margin-bottom:22px">
     <div class="card"><div style="color:var(--mut);font-size:14px">Menunggu bayaran</div><div class="big"><?= (int)($count['baru'] ?? 0) ?></div></div>
     <div class="card" style="border-color:#BcD3F0"><div style="color:var(--mut);font-size:14px">Perlu disahkan</div><div class="big"><?= (int)($count['bukti'] ?? 0) ?></div></div>
     <div class="card"><div style="color:var(--mut);font-size:14px">Selesai</div><div class="big"><?= (int)($count['selesai'] ?? 0) ?></div></div>
     <div class="card" style="background:var(--ink);color:#fff;border-color:var(--ink)"><div style="color:#A9A396;font-size:14px">Jualan disahkan</div><div class="big"><?= e(rm($revenue)) ?></div></div>
   </div>
+  <?php endif; ?>
 
-  <div class="tabs"><?php foreach (['pesanan' => 'Pesanan', 'mesej' => 'Mesej kepada pengguna', 'tetapan' => 'Harga & bayaran', 'key' => 'Key & Lesen'] as $k => $l): ?><a href="?tab=<?= $k ?>" class="<?= $tab === $k ? 'on' : '' ?>"><?= $l ?></a><?php endforeach; ?></div>
+
 
 <?php if ($tab === 'pesanan'):
   $sel = isset($_GET['no']) ? find_order((string)$_GET['no']) : null;
@@ -431,7 +438,7 @@ require dirname(__DIR__) . '/partials/head.php';
       <thead><tr><th>Key</th><th>Nama guru</th><th>Sekolah</th><th>Pakej</th><th>Tarikh</th><th>ID komputer</th><th>Semakan terakhir</th><th>Status</th><th>Tindakan</th></tr></thead>
       <tbody>
       <?php foreach ($rows as $k => $r): $stt = licence_state($r); $ids = array_column($r['komputer'] ?? [], 'id');
-        $stCls = ['Aktif' => 'selesai', 'Dibatalkan' => 'batal', '2 komputer' => 'warn2', 'Belum diaktif' => 'baru'][$stt];
+        $stCls = ['Aktif' => 'selesai', 'Dibatalkan' => 'batal', '2 komputer' => 'warn2', 'Baharu' => 'baru'][$stt];
         $pk = !empty($r['naik_taraf_dari']) ? 'Basic → Advance' : ucfirst($r['pakej']); ?>
         <tr data-cari="<?= e(strtolower($k . ' ' . $r['nama'] . ' ' . $r['sekolah'] . ' ' . $r['emel'] . ' ' . $r['rujukan'])) ?>" style="<?= $stt === '2 komputer' ? 'background:#FFF7F3' : '' ?>">
           <td class="mono" style="font-weight:700;white-space:nowrap"><?= e($k) ?><?php if (!empty($r['dinaik_taraf'])): ?><div style="font-weight:400;font-size:11.5px;color:var(--mut)">dinaik taraf → <?= e($r['dinaik_taraf']) ?></div><?php endif; ?></td>
@@ -442,14 +449,9 @@ require dirname(__DIR__) . '/partials/head.php';
           <td class="mono" style="font-size:13px"><?= $ids ? e($ids[0]) . (!empty($r['cubaan']) ? '<div style="color:#9A3412">+ ' . count($r['cubaan']) . ' lagi: ' . e(implode(', ', array_column($r['cubaan'], 'id'))) . '</div>' : '') : 'Belum diaktif' ?></td>
           <td class="mono" style="font-size:13px;color:var(--ink-2)"><?= $r['semakan'] ? e(date('j.n.Y g:i a', strtotime($r['semakan']))) : '—' ?></td>
           <td><span class="badge <?= $stCls ?>"><?= e($stt) ?></span></td>
-          <td><div class="actions">
-            <?php if ($stt === 'Dibatalkan'): ?>
-              <form method="post"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="key_pulih"><input type="hidden" name="key" value="<?= e($k) ?>"><button class="btn sm">Pulihkan</button></form>
-            <?php else: ?>
-              <?php if ($ids || !empty($r['cubaan'])): ?><form method="post" onsubmit="return confirm('Set semula komputer bagi <?= e($k) ?>? Key boleh diaktifkan pada satu komputer baharu (cth. guru tukar komputer).')"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="key_reset"><input type="hidden" name="key" value="<?= e($k) ?>"><button class="btn sm">Set semula komputer</button></form><?php endif; ?>
-              <form method="post" onsubmit="return confirm('Batalkan <?= e($k) ?>? Aplikasi guru akan dikunci 7 hari selepas semakan dalam talian seterusnya.')"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="key_batal"><input type="hidden" name="key" value="<?= e($k) ?>"><button class="btn sm">Batalkan</button></form>
-            <?php endif; ?>
-          </div></td>
+          <td><?php [$act2, $lbl, $cf] = $stt === 'Dibatalkan' ? ['key_pulih', 'Pulihkan', ''] : ($stt === '2 komputer' ? ['key_reset', 'Set semula komputer', 'Set semula komputer bagi ' . $k . '? Key boleh diaktifkan pada satu komputer baharu; komputer lama akan dikunci selepas semakan seterusnya.'] : ['key_batal', 'Batalkan', 'Batalkan ' . $k . '? Aplikasi guru akan dikunci 7 hari selepas semakan dalam talian seterusnya.']); ?>
+            <form method="post" <?= $cf ? 'onsubmit="return confirm(' . e(json_encode($cf, JSON_UNESCAPED_UNICODE)) . ')"' : '' ?>><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="<?= $act2 ?>"><input type="hidden" name="key" value="<?= e($k) ?>"><button class="btn sm"><?= $lbl ?></button></form>
+          </td>
         </tr>
       <?php endforeach; if (!$rows): ?><tr><td colspan="9" style="text-align:center;color:var(--mut);padding:30px">Belum ada key. Key yang diaktifkan oleh aplikasi (cth. dijana dengan skrip) akan muncul di sini secara automatik.</td></tr><?php endif; ?>
       </tbody></table></div>

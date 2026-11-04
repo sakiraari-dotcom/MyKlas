@@ -215,7 +215,7 @@ function issue_key(array $o): string {
 function licence_state(array $r): string {
     if (($r['status'] ?? '') === 'batal') return 'Dibatalkan';
     if (!empty($r['cubaan'])) return '2 komputer';
-    if (empty($r['komputer'])) return 'Belum diaktif';
+    if (empty($r['komputer'])) return 'Baharu';
     return 'Aktif';
 }
 function wa_key_message(string $nama, string $key, string $pakej): string {

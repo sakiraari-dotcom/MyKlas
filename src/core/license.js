@@ -144,6 +144,20 @@ class LicenseService {
 
   async upgradeKey(key) { return this.activate(key); }
 
+  /** Nyahaktif lesen pada komputer ini (untuk pindah ke komputer lain). Perlu internet. */
+  async deactivate() {
+    const L = this._get();
+    if (L.mode !== 'active') return { ok: false, reason: 'tiada-lesen' };
+    if (!this.serviceUrl) return { ok: false, reason: 'rangkaian' };
+    let res;
+    try { res = await this._call({ action: 'deactivate', key: L.key, machineId: L.machineId || machineId() }); }
+    catch (e) { return { ok: false, reason: 'rangkaian' }; }
+    if (!res || !res.ok) return { ok: false, reason: (res && res.reason) || 'ditolak' };
+    // Kembali ke keadaan tanpa lesen: percubaan asal (jika ada) atau tamat → skrin minta key.
+    this._set({ mode: 'trial', trialStart: L.trialStart || 1, lastSeen: L.lastSeen, machineId: L.machineId, deactivatedKey: L.key, deactivatedAt: this.now() });
+    return { ok: true, key: L.key };
+  }
+
   touch() {
     const L = this._get();
     if (L.mode === 'none') return;
