@@ -179,6 +179,55 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
     return true;
   };
   H['students.remove'] = ({ id }) => { q('UPDATE students SET active=0 WHERE id=?').run(id); return true; };
+  // ---------- Tindakan pukal (cth. nama dimasukkan ke kelas yang salah) ----------
+  const idList = (ids) => [...new Set((ids || []).map(Number).filter(Boolean))];
+  /** Ringkasan rekod yang terlibat sebelum memadam/memindah. */
+  H['students.impact'] = ({ ids }) => {
+    const L = idList(ids); if (!L.length) return { n: 0, stars: 0, pbd: 0, exams: 0, receipts: 0, withData: 0 };
+    const ph = L.map(() => '?').join(',');
+    const c = (sql) => q(sql.replace('$', ph)).get(...L).c;
+    return {
+      n: L.length,
+      stars: c('SELECT COUNT(*) c FROM stars WHERE student_id IN ($)'),
+      pbd: c('SELECT COUNT(*) c FROM pbd WHERE student_id IN ($)'),
+      exams: c('SELECT COUNT(*) c FROM exam_results WHERE student_id IN ($)'),
+      receipts: c('SELECT COUNT(DISTINCT student_id) c FROM receipts WHERE student_id IN ($)'),
+      withData: c(`SELECT COUNT(*) c FROM students s WHERE s.id IN ($) AND (EXISTS(SELECT 1 FROM stars WHERE student_id=s.id) OR EXISTS(SELECT 1 FROM pbd WHERE student_id=s.id) OR EXISTS(SELECT 1 FROM exam_results WHERE student_id=s.id))`),
+    };
+  };
+  /** Padam terus murid yang dipilih. Murid yang mempunyai resit yuran hanya dikeluarkan (rekod kewangan disimpan). */
+  H['students.removeMany'] = ({ ids }) => {
+    const L = idList(ids); if (!L.length) throw new ApiError('Tiada murid dipilih');
+    let deleted = 0, deactivated = 0;
+    tx(() => {
+      for (const id of L) {
+        if (q('SELECT 1 FROM receipts WHERE student_id=? LIMIT 1').get(id)) { q('UPDATE students SET active=0 WHERE id=?').run(id); deactivated++; continue; }
+        // keputusan OMR murid ini menjadi "perlu semak" supaya boleh dipadankan semula
+        q('UPDATE exam_results SET student_id=NULL, needs_review=1 WHERE student_id=?').run(id);
+        if (q('DELETE FROM students WHERE id=?').run(id).changes) deleted++;
+      }
+    });
+    return { deleted, deactivated };
+  };
+  /** Pindah murid yang dipilih ke kelas lain — menerima nombor seterusnya dalam kelas baharu; bintang & PBD ikut sekali. */
+  H['students.moveMany'] = ({ ids, class_id }) => {
+    const L = idList(ids); if (!L.length) throw new ApiError('Tiada murid dipilih');
+    const cls = q('SELECT * FROM classes WHERE id=?').get(class_id); if (!cls) throw new ApiError('Kelas tidak dijumpai');
+    const rows = q(`SELECT id,name,class_id,no FROM students WHERE id IN (${L.map(() => '?').join(',')}) ORDER BY class_id, no`).all(...L);
+    const existing = new Set(q('SELECT lower(name) n FROM students WHERE class_id=? AND active=1').all(class_id).map((r) => r.n));
+    let moved = 0; const skipped = [];
+    tx(() => {
+      for (const r of rows) {
+        if (r.class_id === Number(class_id)) continue;
+        if (existing.has(r.name.toLowerCase())) { skipped.push(r.name); continue; }
+        const no = nextNo(class_id);
+        q('UPDATE students SET class_id=?, no=?, matric=?, active=1 WHERE id=?').run(class_id, no, matricFor(cls, no), r.id);
+        existing.add(r.name.toLowerCase()); moved++;
+      }
+    });
+    return { moved, skipped, class_name: cls.name };
+  };
+
   /** Susun semula nombor ikut abjad (hanya dibenarkan jika belum ada keputusan peperiksaan). */
   H['students.renumber'] = ({ class_id }) => {
     const used = q('SELECT COUNT(*) c FROM exam_results r JOIN students s ON s.id=r.student_id WHERE s.class_id=?').get(class_id).c;

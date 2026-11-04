@@ -245,3 +245,34 @@ test('Lesen dalam talian: digunakan di komputer lain → amaran 7 hari → dikun
   assert.equal((await L.activate(makeKey(11, 'A'), {})).ok, true);
   s = L.status(); assert.equal(s.mode, 'active'); assert.equal(s.invalidReason, null); assert.equal(s.can.app, true);
 });
+
+test('Murid pukal: pindah ke kelas lain & padam (nama tersalah kelas)', async () => {
+  const { api } = setup();
+  await api.call('license.startTrial');
+  const a = (await api.call('classes.add', { name: '4 Bestari' })).id;
+  const b = (await api.call('classes.add', { name: '5 Cemerlang' })).id;
+  await api.call('students.import', { class_id: a, rows: ['Ali', 'Badrul', 'Chong', 'Dina', 'Ema'].map((name) => ({ name })) });
+  await api.call('students.add', { class_id: b, name: 'Farah' });
+  await api.call('students.add', { class_id: b, name: 'Dina' });
+  const L = await api.call('students.list', { class_id: a });
+  const id = (n) => L.find((s) => s.name === n).id;
+  await api.call('stars.give', { student_ids: [id('Chong')], category: 'Akademik', count: 2 });
+  // pindah: Chong & Dina ke 5 Cemerlang — Dina sudah ada di sana → dilangkau
+  const m = await api.call('students.moveMany', { ids: [id('Chong'), id('Dina')], class_id: b });
+  assert.strictEqual(m.moved, 1); assert.deepStrictEqual(m.skipped, ['Dina']);
+  const B = await api.call('students.list', { class_id: b });
+  const chong = B.find((s) => s.name === 'Chong');
+  assert.strictEqual(chong.no, 3, 'nombor seterusnya dalam kelas baharu');
+  assert.match(chong.matric, /-03$/);
+  // impak & padam
+  const imp = await api.call('students.impact', { ids: [id('Ali'), id('Badrul'), chong.id] });
+  assert.strictEqual(imp.n, 3); assert.strictEqual(chong.stars, 2, 'bintang ikut pindah'); assert.strictEqual(imp.withData, 1); assert.strictEqual(imp.stars, 1);
+  const r = await api.call('students.removeMany', { ids: [id('Ali'), id('Badrul')] });
+  assert.deepStrictEqual(r, { deleted: 2, deactivated: 0 });
+  const A = await api.call('students.list', { class_id: a });
+  assert.deepStrictEqual(A.map((s) => s.name), ['Dina', 'Ema']);
+  // nama yang dipadam boleh diimport semula
+  const again = await api.call('students.import', { class_id: a, rows: [{ name: 'Ali' }] });
+  assert.strictEqual(again.added, 1);
+  await assert.rejects(api.call('students.removeMany', { ids: [] }), /Tiada murid/);
+});

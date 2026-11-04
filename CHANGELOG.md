@@ -2,6 +2,21 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.1.2 (belum diterbitkan) · Pilih berbilang murid: Pindah kelas & Padam pukal
+- **Murid & Kelas** kini ada kotak pilih pada setiap murid, serta **Pilih semua** yang mengikut tapisan nama.
+- Bila ada murid dipilih, jalur tindakan muncul dengan tiga butang:
+  - **Pindah ke kelas lain…**: untuk nama yang tersalah kelas.
+    - Murid menerima nombor seterusnya dalam kelas baharu, dan No. Matrik dikemas kini.
+    - Bintang dan PBD ikut sekali.
+    - Nama yang sudah wujud dalam kelas sasaran dilangkau.
+  - **Padam**: memadam terus nama yang tersalah masuk.
+    - Senarai nama dan ringkasan rekod (bintang / PBD / keputusan) dipaparkan dahulu.
+    - Jika murid sudah ada rekod, guru mesti menanda "Saya faham" sebelum butang Padam aktif.
+    - Murid yang ada resit yuran hanya *dikeluarkan*, supaya rekod kewangan kekal.
+    - Keputusan OMR murid itu dipindah ke senarai "perlu semak".
+  - **Batal pilihan**.
+- Idea baharu, tiada dalam mockup.
+
 ## 1.1.1 (belum diterbitkan) · Papan Pemuka dikemas kini sendiri
 - **Dibetulkan:** selepas komputer ditutup (tidur) dan dibuka semula, kad **Hari Ini** masih memaparkan waktu lama, contohnya "Seterusnya … 24 min lagi" pada pukul 5:15 petang. Papan Pemuka kini dikemas kini:
   - setiap 30 saat;

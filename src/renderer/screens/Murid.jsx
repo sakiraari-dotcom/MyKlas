@@ -9,6 +9,9 @@ export default function Murid({ query }) {
   const [adding, setAdding] = useState(false);
   const [newClass, setNewClass] = useState(false);
   const [filter, setFilter] = useState('');
+  const [sel, setSel] = useState(() => new Set());
+  const [bulk, setBulk] = useState(null); // 'padam' | 'pindah'
+  useEffect(() => { setSel(new Set()); }, [cid]);
   useEffect(() => { if (!cid && classes.data && classes.data[0]) setCid(classes.data[0].id); }, [classes.data, cid]);
   const list = useData(() => (cid ? api('students.list', { class_id: cid }) : Promise.resolve([])), [cid]);
   const cls = classes.data && classes.data.find((c) => c.id === cid);
@@ -31,6 +34,11 @@ export default function Murid({ query }) {
     try { await api('students.renumber', { class_id: cid }); list.reload(); app.toast('Nombor disusun semula ikut abjad'); } catch (e) { app.fail(e); }
   };
   const shown = (list.data || []).filter((s) => !filter || s.name.toLowerCase().includes(filter.toLowerCase()));
+  const allOn = shown.length > 0 && shown.every((s) => sel.has(s.id));
+  const toggle = (id) => setSel((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const toggleAll = () => setSel((p) => { const n = new Set(p); if (allOn) shown.forEach((s) => n.delete(s.id)); else shown.forEach((s) => n.add(s.id)); return n; });
+  const picked = (list.data || []).filter((s) => sel.has(s.id));
+  const afterBulk = () => { setSel(new Set()); list.reload(); classes.reload(); };
 
   return (
     <Page title="Murid & Kelas" crumb={cls ? `${cls.name} · ${cls.n} murid · Sesi ${cls.session_year}` : 'Urus kelas dan senarai murid'}
@@ -48,10 +56,22 @@ export default function Murid({ query }) {
           <a className="btn sm" href={`#/kad?class=${cid}`}>Jana kad matrik</a>
         </>}>
           {!list.data ? <Loading /> : !list.data.length ? <Empty title="Kelas ini belum ada murid" action={<Btn onClick={doImport} icon="upload">Import daripada Excel</Btn>}>Fail Excel/CSV dengan lajur Nama (dan pilihan: Jantina, Penjaga, Telefon). Nombor kelas diberi ikut abjad dan dikunci untuk sesi ini.</Empty> : (
-            <div className="tw"><table className="t">
-              <thead><tr><th>No.</th><th>Nama</th><th>No. Matrik</th><th>Penjaga</th><th>Telefon</th><th style={{ textAlign: 'right' }}>Bintang</th></tr></thead>
+            <div className="tw">
+              {sel.size > 0 && (
+                <div className="row between no-print" role="region" aria-label="Tindakan murid dipilih" style={{ padding: '10px 18px', background: 'var(--ink)', color: '#fff', gap: 10, flexWrap: 'wrap' }}>
+                  <b style={{ fontSize: 14 }}>{sel.size} murid dipilih</b>
+                  <div className="row" style={{ gap: 8 }}>
+                    <Btn size="sm" kind="gold" onClick={() => setBulk('pindah')}>Pindah ke kelas lain…</Btn>
+                    <Btn size="sm" kind="danger" icon="trash" onClick={() => setBulk('padam')}>Padam</Btn>
+                    <Btn size="sm" kind="ghost" style={{ color: '#fff' }} onClick={() => setSel(new Set())}>Batal pilihan</Btn>
+                  </div>
+                </div>
+              )}
+              <table className="t">
+              <thead><tr><th style={{ width: 36 }}><input type="checkbox" aria-label="Pilih semua murid" checked={allOn} onChange={toggleAll} style={{ width: 17, height: 17, accentColor: 'var(--ink)' }} /></th><th>No.</th><th>Nama</th><th>No. Matrik</th><th>Penjaga</th><th>Telefon</th><th style={{ textAlign: 'right' }}>Bintang</th></tr></thead>
               <tbody>{shown.map((s) => (
-                <tr key={s.id} onClick={() => setOpen(s.id)} style={{ cursor: 'pointer' }}>
+                <tr key={s.id} onClick={() => setOpen(s.id)} style={{ cursor: 'pointer', background: sel.has(s.id) ? 'var(--gold-tt)' : undefined }}>
+                  <td onClick={(e) => { e.stopPropagation(); toggle(s.id); }}><input type="checkbox" aria-label={`Pilih ${s.name}`} checked={sel.has(s.id)} onChange={() => {}} style={{ width: 17, height: 17, accentColor: 'var(--ink)', pointerEvents: 'none' }} /></td>
                   <td className="mono" style={{ fontWeight: 600 }}>{String(s.no).padStart(2, '0')}</td>
                   <td><span className="row" style={{ flexWrap: 'nowrap', gap: 10 }}><Avatar initials={s.initials} /><b style={{ fontWeight: 600 }}>{s.name}</b>{s.remedial && <span className="badge dark">PEMULIHAN</span>}</span></td>
                   <td className="mono">{s.matric}</td><td>{s.guardian_name || '—'}</td><td className="mono">{s.guardian_phone || '—'}</td>
@@ -64,8 +84,78 @@ export default function Murid({ query }) {
       <div className="note">Nombor kelas = Nombor murid pada borang OMR. Nombor dikunci dalam satu sesi; murid baharu menerima nombor seterusnya supaya nombor murid lain tidak berubah. Data disimpan dalam komputer ini sahaja.</div>
       {adding && <StudentForm class_id={cid} onClose={() => setAdding(false)} onSaved={() => { list.reload(); classes.reload(); }} />}
       {newClass && <NewClass onClose={() => setNewClass(false)} onSaved={(id) => { classes.reload(); setCid(id); }} />}
+      {bulk === 'padam' && <BulkDelete students={picked} cls={cls} onClose={() => setBulk(null)} onDone={afterBulk} />}
+      {bulk === 'pindah' && <BulkMove students={picked} cls={cls} classes={classes.data || []} onClose={() => setBulk(null)} onDone={afterBulk} />}
       {open && <Profile id={open} onClose={() => setOpen(null)} onChanged={() => list.reload()} />}
     </Page>
+  );
+}
+
+/** Padam pukal — untuk nama yang tersalah masuk. (Idea baharu: tiada dalam mockup.) */
+function BulkDelete({ students, cls, onClose, onDone }) {
+  const app = useApp();
+  const imp = useData(() => api('students.impact', { ids: students.map((s) => s.id) }), []);
+  const [busy, setBusy] = useState(false);
+  const [ok, setOk] = useState(false);
+  const i = imp.data;
+  const go = async () => {
+    setBusy(true);
+    try {
+      const r = await api('students.removeMany', { ids: students.map((s) => s.id) });
+      app.toast(`${r.deleted} murid dipadam${r.deactivated ? ` · ${r.deactivated} dikeluarkan sahaja (ada resit yuran)` : ''}`);
+      onDone(); onClose();
+    } catch (e) { app.fail(e); }
+    setBusy(false);
+  };
+  const risky = i && i.withData > 0;
+  return (
+    <Modal title={`Padam ${students.length} murid?`} sub={cls ? `Daripada ${cls.name}` : ''} onClose={onClose}
+      footer={<><Btn onClick={onClose}>Batal</Btn><Btn kind="danger" icon="trash" disabled={busy || !i || (risky && !ok)} onClick={go}>{busy ? 'Memadam…' : `Padam ${students.length} murid`}</Btn></>}>
+      <div className="col" style={{ gap: 12 }}>
+        <div style={{ maxHeight: 180, overflow: 'auto', border: '1px solid var(--line)', borderRadius: 10, padding: '6px 12px', fontSize: 13.5 }}>
+          {students.map((s) => <div key={s.id} style={{ padding: '4px 0' }}><span className="mono" style={{ color: 'var(--mut)' }}>{String(s.no).padStart(2, '0')}</span> · {s.name}</div>)}
+        </div>
+        {!i ? <span style={{ color: 'var(--mut)' }}>Menyemak rekod…</span> : risky ? (
+          <div className="note warn">
+            <b>{i.withData} murid mempunyai rekod</b> yang juga akan dipadam: {i.stars} bintang, {i.pbd} TP PBD{i.exams ? `, dan ${i.exams} keputusan peperiksaan (dipindah ke senarai "perlu semak")` : ''}.
+            <label className="check" style={{ marginTop: 8 }}><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />Saya faham rekod ini akan dipadam</label>
+          </div>
+        ) : <div className="note">Murid ini belum mempunyai bintang, PBD atau keputusan peperiksaan — selamat dipadam.</div>}
+        {i && i.receipts > 0 && <div className="note">{i.receipts} murid mempunyai resit yuran — mereka hanya <b>dikeluarkan</b> daripada senarai supaya rekod kewangan kekal.</div>}
+        <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>Tersalah kelas? Guna <b>Pindah ke kelas lain</b> — nama tidak perlu ditaip semula. Selepas memadam, tekan "Susun nombor ikut abjad" jika mahu nombor kelas disusun semula.</span>
+      </div>
+    </Modal>
+  );
+}
+
+/** Pindah pukal ke kelas lain — untuk nama yang dimasukkan ke kelas yang salah. (Idea baharu.) */
+function BulkMove({ students, cls, classes, onClose, onDone }) {
+  const app = useApp();
+  const others = classes.filter((c) => !cls || c.id !== cls.id);
+  const [to, setTo] = useState(others[0] ? others[0].id : '');
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try {
+      const r = await api('students.moveMany', { ids: students.map((s) => s.id), class_id: Number(to) });
+      app.toast(`${r.moved} murid dipindah ke ${r.class_name}${r.skipped.length ? ` · ${r.skipped.length} dilangkau (nama sudah ada di sana)` : ''}`);
+      onDone(); onClose();
+    } catch (e) { app.fail(e); }
+    setBusy(false);
+  };
+  return (
+    <Modal title={`Pindah ${students.length} murid ke kelas lain`} sub={cls ? `Daripada ${cls.name}` : ''} onClose={onClose}
+      footer={<><Btn onClick={onClose}>Batal</Btn><Btn kind="primary" disabled={busy || !to} onClick={go}>{busy ? 'Memindah…' : 'Pindah'}</Btn></>}>
+      <div className="col" style={{ gap: 12 }}>
+        {!others.length ? <div className="note warn">Tiada kelas lain. Cipta kelas baharu dahulu.</div> : (
+          <Field label="Pindah ke kelas"><select className="inp" value={to} onChange={(e) => setTo(e.target.value)}>{others.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.n} murid)</option>)}</select></Field>
+        )}
+        <div style={{ maxHeight: 180, overflow: 'auto', border: '1px solid var(--line)', borderRadius: 10, padding: '6px 12px', fontSize: 13.5 }}>
+          {students.map((s) => <div key={s.id} style={{ padding: '4px 0' }}>{s.name}</div>)}
+        </div>
+        <div className="note">Murid menerima <b>nombor seterusnya</b> dalam kelas baharu dan No. Matrik dikemas kini. Bintang dan PBD ikut sekali. Nama yang sudah wujud dalam kelas itu dilangkau.</div>
+      </div>
+    </Modal>
   );
 }
 
