@@ -21,7 +21,7 @@ export default function OPR() {
   const T = { emas: { hd: '#141414', fg: '#fff', ac: '#C9A227' }, klasik: { hd: '#fff', fg: '#141414', ac: '#141414' }, ringkas: { hd: '#F6EED8', fg: '#141414', ac: '#A8841A' } }[f.tpl];
   return (
     <Page title="Jana OPR (One Page Report)" crumb="Laporan aktiviti satu muka surat · pratonton A4 langsung"
-      actions={<><Btn onClick={() => { setId(null); setF({ ...BLANK, preparedBy: app.profile?.nick || '' }); }}>Baharu</Btn><Btn onClick={save}>Simpan</Btn><Btn onClick={toDrive}>Simpan ke Drive</Btn><Btn onClick={() => sys('pdf', { defaultPath: `OPR ${f.title || 'Program'}.pdf` })}>PDF</Btn><Btn kind="primary" icon="print" onClick={() => sys('print')}>Cetak</Btn></>}>
+      actions={<><Btn onClick={() => { setId(null); setF({ ...BLANK, preparedBy: app.profile?.nick || '' }); }}>Baharu</Btn><Btn onClick={save}>Simpan</Btn><Btn onClick={toDrive}>Simpan ke Drive</Btn><Btn onClick={() => sys('pdf', { defaultPath: `OPR ${f.title || 'Program'}.pdf`, drive: 'OPR' })}>PDF</Btn><Btn kind="primary" icon="print" onClick={() => sys('print')}>Cetak</Btn></>}>
       <div className="grid" style={{ gridTemplateColumns: 'minmax(320px,420px) minmax(0,1fr)', alignItems: 'start' }}>
         <div className="col" style={{ gap: 16 }}>
           <Card title="Butiran program"><div className="col" style={{ gap: 12 }}>

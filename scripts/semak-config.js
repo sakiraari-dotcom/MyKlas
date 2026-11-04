@@ -17,6 +17,11 @@ if (has) {
   ok(match, `keySecret sepadan dengan kunci rujukan ${REF}${match ? ' (Advance)' : ' — kunci sedia ada TIDAK akan diterima!'}`); fail ||= !match;
 }
 ok(!!c.landingUrl, `landingUrl = ${c.landingUrl || '(kosong)'}`);
-ok(true, `serviceUrl = ${c.serviceUrl ? 'ditetapkan' : '(kosong — semakan lesen luar talian sahaja)'}`);
-ok(true, `Google Drive = ${c.googleClientId ? 'ditetapkan' : '(kosong — sandaran Drive tidak aktif)'}`);
+ok(true, `serviceUrl = ${c.serviceUrl ? 'ditetapkan' : '(kosong — guna landingUrl/api/lesen.php)'}`);
+if (!c.googleClientId) ok(true, 'Google Drive = (kosong — butang "Sambung Akaun Google" tidak aktif)');
+else {
+  const idOk = /^[\w-]+\.apps\.googleusercontent\.com$/.test(String(c.googleClientId).trim());
+  ok(idOk, `googleClientId ${idOk ? 'sah' : 'TIDAK sah — mesti berakhir dengan .apps.googleusercontent.com'}`); fail ||= !idOk;
+  ok(!!c.googleClientSecret, `googleClientSecret ${c.googleClientSecret ? 'ada' : 'TIADA — log masuk Google akan gagal'}`); fail ||= !c.googleClientSecret;
+}
 process.exit(fail ? 1 : 0);

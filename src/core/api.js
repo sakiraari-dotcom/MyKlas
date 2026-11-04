@@ -846,7 +846,8 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
   H['backup.create'] = ({ label = 'manual', dir } = {}) => {
     const out = ensureDir(dir || path.join(dataDir, 'sandaran'));
     const stamp = new Date(now()).toISOString().replace(/[:T]/g, '-').slice(0, 19);
-    const file = path.join(out, `MyKlas-Sandaran-${stamp}-${label}.mkb`);
+    let file = path.join(out, `MyKlas-Sandaran-${stamp}-${label}.mkb`);
+    for (let i = 2; fs.existsSync(file); i++) file = path.join(out, `MyKlas-Sandaran-${stamp}-${label}-${i}.mkb`);
     db.prepare('VACUUM INTO ?').run(file);
     return file;
   };

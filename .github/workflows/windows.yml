@@ -28,7 +28,7 @@ jobs:
           if [ -n "$MYKLAS_CONFIG_JSON" ]; then echo "$MYKLAS_CONFIG_JSON" > config.json; else cp config.example.json config.json; fi
       - name: Semak config.json (keySecret, landingUrl)
         run: node scripts/semak-config.js
-      - run: node --test test/api.test.js
+      - run: node --test test/api.test.js test/drive.test.js
         env:
           MYKLAS_SKIP_BROWSER_TESTS: '1'
       - run: npm run dist

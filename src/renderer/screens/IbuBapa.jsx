@@ -35,7 +35,7 @@ export default function IbuBapa() {
         </Card>
       ) : (
         <>
-          <div className="row end"><Btn onClick={() => sys('pdf', { defaultPath: `Slip ${cls?.name}.pdf` })}>Simpan PDF</Btn><Btn kind="primary" icon="print" onClick={() => sys('print')}>Cetak slip</Btn></div>
+          <div className="row end"><Btn onClick={() => sys('pdf', { defaultPath: `Slip ${cls?.name}.pdf`, drive: 'Kad & Slip' })}>Simpan PDF</Btn><Btn kind="primary" icon="print" onClick={() => sys('print')}>Cetak slip</Btn></div>
           <div className="paper"><div className="print-area">
             {chunk(msgs.data, 6).map((pg, i, arr) => (
               <div key={i} className={`sheet ${i < arr.length - 1 ? 'pb' : ''}`} style={{ width: '210mm', minHeight: '297mm', padding: '10mm', display: 'grid', gridTemplateColumns: '1fr 1fr', gridAutoRows: '90mm', gap: '4mm', marginBottom: 16 }}>

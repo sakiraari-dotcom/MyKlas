@@ -36,7 +36,25 @@ const SYS = {
   exportXlsxData: async ({ sheets }) => (await exportXlsx(sheets)).toString('base64'),
   'drive.status': () => ({ configured: false, connected: false }),
   'notify.apply': () => true, 'notify.test': () => true,
+  openExternal: () => true,
 };
+
+// MYKLAS_GOOGLE_MOCK=1 → Google Drive disambung ke pelayan Google tiruan (untuk ujian UI tanpa internet)
+if (process.env.MYKLAS_GOOGLE_MOCK) {
+  const { DriveSync } = require('../src/main/drive');
+  const { createDriveService } = require('../src/main/drive-service');
+  const { startFakeGoogle } = require('../test/helpers/fake-google');
+  startFakeGoogle().then((g) => {
+    global.fakeGoogle = g;
+    const drive = new DriveSync({ clientId: 'ujian', clientSecret: 'x', getS: api.getS, setS: api.setS, endpoints: g.endpoints, openExternal: (u) => { fetch(u).catch(() => {}); } });
+    const svc = createDriveService({ drive, api, emit, restoreFromFile: () => true });
+    const baseCfg = SYS.config;
+    Object.assign(SYS, svc.handlers, { config: () => ({ ...baseCfg(), driveConfigured: true }) });
+    SYS.__offline = ({ on }) => { g.state.offline = !!on; return true; };
+    SYS.__mirror = async ({ name, folder }) => { const f = path.join(dataDir, name); fs.writeFileSync(f, '%PDF ujian'); svc.mirror(f, folder, 'application/pdf'); return true; };
+    console.log('Google tiruan:', g.base);
+  });
+}
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json' };
 

@@ -2,6 +2,33 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.1.0 (belum diterbitkan) · Sync Google Drive lengkap ikut mockup (A42–A44)
+- **Skrin Sync Google Drive** dibina semula ikut mockup:
+  - **belum disambung**: senarai manfaat dan butang Sambung Akaun Google;
+  - tetingkap **kebenaran** sebelum log masuk;
+  - kad **Status**, **Akaun** dan **Saiz di Drive**;
+  - **Folder "MyKlas"**: Sandaran / OPR / Laporan PBD / Peperiksaan / Kad & Slip, dengan bilangan fail dan pautan **Buka di Drive**;
+  - **Tetapan Sync**: automatik bila ada internet, **sulitkan dengan kata laluan**, **Wi-Fi sahaja**, dan pilihan **Kandungan**;
+  - **Sync Sekarang**, **Pulihkan dari Drive**, **Putuskan sambungan**;
+  - **Sejarah Sync** (Berjaya / Ditangguh / Gagal).
+- **Enjin Drive**:
+  - sandaran disulitkan dengan AES-256-GCM jika dipilih;
+  - hanya 14 sandaran terkini disimpan dalam Drive;
+  - fail yang gagal kerana tiada internet dicuba semula secara automatik;
+  - folder yang dipadam dalam Drive dicipta semula;
+  - kebenaran yang ditarik balik dikesan, dan guru diminta sambung semula;
+  - Putuskan sambungan membatalkan token di Google.
+- PDF OPR, kad bintang, kad matrik dan slip, serta Excel PBD dan peperiksaan yang disimpan, kini **disalin ke folder Drive yang sepadan** jika kandungan itu dihidupkan.
+- **Dibetulkan:** dua sandaran dalam saat yang sama gagal ("output file already exists").
+- Pemulihan daripada fail kini mengesahkan bahawa fail itu sandaran MyKlas yang sah sebelum menggantikan data.
+- Idea baharu (tiada dalam mockup):
+  - tetingkap **pilih sandaran** dan kata laluan semasa memulihkan;
+  - tetingkap **tetapkan/tukar kata laluan sandaran**;
+  - bahagian "Sandaran ke folder / USB" dikekalkan di bawah.
+- `semak-config` mengesahkan `googleClientId` / `googleClientSecret`.
+- Ujian baharu `test/drive.test.js` (9 ujian, dengan pelayan Google tiruan).
+- **Perlu tindakan pembangun:** cipta OAuth Client Google dan tambah ke secret `MYKLAS_CONFIG_JSON`. Lihat docs/GOOGLE_DRIVE.md.
+
 ## 1.0.11 (belum diterbitkan) · Dua mod nombor murid pada borang bernama
 - Pilihan baharu **Nombor murid pada borang** apabila "Cetak nama murid siap" dipilih:
   - **Dihitamkan siap oleh sistem**: bulatan Puluh/Sa dicetak hitam mengikut Bil. murid, dan tajuk kotak bertulis "dicetak siap — jangan ubah"; murid tidak perlu menghitamkan nombor;

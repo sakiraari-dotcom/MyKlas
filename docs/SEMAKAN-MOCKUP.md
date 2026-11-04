@@ -103,9 +103,9 @@ Nota keputusan: mockup dihasilkan **sebelum** beberapa keputusan terkemudian dib
 - A41 🟡 Label templat: Premium / Rasmi sekolah / Jimat dakwat. Senarai OPR terdahulu memaparkan status **Di Drive / Tempatan**.
 
 ### 15 · Sync Google Drive
-- A42 ❌ Tetingkap **kebenaran** sebelum log masuk ("Benarkan MyKlas menggunakan Google Drive?").
-- A43 ❌ Tetapan sync: **automatik**, **sulitkan dengan kata laluan**, **Wi-Fi sahaja**, dan pilihan **Kandungan** (pangkalan data / OPR / PBD Excel / kad PDF).
-- A44 ❌ **Pulihkan dari Drive**, **Sejarah Sync**, saiz di Drive, dan butang **Buka di Drive**.
+- A42 ✅ (1.1.0) Tetingkap **kebenaran** sebelum log masuk ("Benarkan MyKlas menggunakan Google Drive?").
+- A43 ✅ (1.1.0) Tetapan sync: **automatik**, **sulitkan dengan kata laluan**, **Wi-Fi sahaja**, dan pilihan **Kandungan** (pangkalan data / OPR / PBD Excel / kad PDF).
+- A44 ✅ (1.1.0) **Pulihkan dari Drive**, **Sejarah Sync**, saiz di Drive, dan butang **Buka di Drive**.
 
 ### 16 · Analisis Sasaran
 - A45 ❌ Carta **Trend Purata Kelas** (sasaran berbanding pencapaian).

@@ -19,7 +19,7 @@ export default function PBD() {
   const exp = async () => {
     const cls = classes.data.find((c) => c.id === cid), sb = subjects.data.find((s) => s.id === sid);
     const rows = await api('pbd.exportRows', { class_id: cid, subject_id: sid, term });
-    await sys('exportXlsx', { sheets: [{ name: `PBD ${sb.name}`, rows }], defaultPath: `PBD ${cls.name} ${sb.name} ${term}.xlsx` });
+    await sys('exportXlsx', { sheets: [{ name: `PBD ${sb.name}`, rows }], defaultPath: `PBD ${cls.name} ${sb.name} ${term}.xlsx`, drive: 'Laporan PBD' });
   };
   if (subjects.data && !subjects.data.length) return <Page title="PBD"><Card><Empty title="Tambah subjek dahulu" action={<a className="btn primary" href="#/jadual">Ke Jadual & Subjek</a>}>PBD direkod mengikut subjek yang anda ajar.</Empty></Card></Page>;
   const g = grid.data;

@@ -37,7 +37,7 @@ export default function Kad({ query }) {
   const landscape = fmt === 'tag' && tagSize === 'besar';
   return (
     <Page title="Kad Matrik, Tag Meja & Penanda Buku" crumb={`${cls ? cls.name : ''} · ${s.length} murid · ${pages.length} helai`}
-      actions={<><ClassPicker classes={classes.data} value={cid} onChange={setCid} /><Btn onClick={() => sys('pdf', { defaultPath: `${fmt === 'kad' ? 'Kad Matrik' : fmt === 'tag' ? 'Tag Meja' : 'Penanda Buku'} ${cls?.name}.pdf`, landscape })}>Simpan PDF</Btn><Btn kind="primary" icon="print" onClick={() => sys('print')}>Cetak</Btn></>}>
+      actions={<><ClassPicker classes={classes.data} value={cid} onChange={setCid} /><Btn onClick={() => sys('pdf', { defaultPath: `${fmt === 'kad' ? 'Kad Matrik' : fmt === 'tag' ? 'Tag Meja' : 'Penanda Buku'} ${cls?.name}.pdf`, landscape, drive: 'Kad & Slip' })}>Simpan PDF</Btn><Btn kind="primary" icon="print" onClick={() => sys('print')}>Cetak</Btn></>}>
       <div className="grid" style={{ gridTemplateColumns: 'minmax(280px,330px) minmax(0,1fr)', alignItems: 'start' }}>
         <Card title="Tetapan"><div className="col" style={{ gap: 14 }}>
           <div className="col" style={{ gap: 6 }}><span className="lbl">Bentuk cetakan</span>

@@ -27,7 +27,7 @@ export default function PeperiksaanDetail({ params, query }) {
   };
   const exportRes = async () => {
     const data = rows.map((r) => ({ Bil: r.student.no, Nama: r.student.name, Markah: r.result ? r.result.score : '', Peratus: r.result ? r.result.percent : '', Sumber: r.result ? (r.result.source === 'scan' ? 'Imbasan' : 'Manual') : '' }));
-    await sys('exportXlsx', { sheets: [{ name: e.name, rows: data }], defaultPath: `${e.name} ${e.class_name}.xlsx` });
+    await sys('exportXlsx', { sheets: [{ name: e.name, rows: data }], defaultPath: `${e.name} ${e.class_name}.xlsx`, drive: 'Peperiksaan' });
   };
   const needs = rows.filter((r) => r.result && r.result.needs_review).length + unmatched.length;
   return (

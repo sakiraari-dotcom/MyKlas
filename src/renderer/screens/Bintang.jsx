@@ -73,7 +73,7 @@ function StarCards({ students, cls, onClose }) {
   const pages = []; for (let i = 0; i < list.length; i += 8) pages.push(list.slice(i, i + 8));
   return (
     <Modal wide title="Cetak Kad Bintang" sub={`A4 · 8 kad sehelai · ${list.length} murid ada bintang`} onClose={onClose}
-      footer={<><input className="inp" style={{ maxWidth: 320 }} value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Tajuk kad" /><div className="row"><Btn onClick={() => sys('pdf', { defaultPath: `Kad Bintang ${cls?.name}.pdf` })}>Simpan PDF</Btn><Btn kind="primary" icon="print" onClick={() => sys('print')}>Cetak</Btn></div></>}>
+      footer={<><input className="inp" style={{ maxWidth: 320 }} value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Tajuk kad" /><div className="row"><Btn onClick={() => sys('pdf', { defaultPath: `Kad Bintang ${cls?.name}.pdf`, drive: 'Kad & Slip' })}>Simpan PDF</Btn><Btn kind="primary" icon="print" onClick={() => sys('print')}>Cetak</Btn></div></>}>
       <div className="paper" style={{ flexDirection: 'column', alignItems: 'center', gap: 16 }}>
         <div className="print-area">
           {pages.map((pg, pi) => (

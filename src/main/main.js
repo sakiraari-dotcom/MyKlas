@@ -10,6 +10,7 @@ const { createApi } = require('../core/api');
 const { ScanServer, lanAddresses } = require('../core/scan-server');
 const { parseStudents, exportXlsx } = require('./importer');
 const { DriveSync } = require('./drive');
+const { createDriveService } = require('./drive-service');
 
 const DEV = !!process.env.MYKLAS_DEV;
 const ROOT = path.join(__dirname, '..', '..');
@@ -37,6 +38,19 @@ const emit = (type, payload) => { if (win && !win.isDestroyed()) win.webContents
 const api = createApi({ db, license, paths: { dataDir, version: app.getVersion() }, emit });
 const scan = new ScanServer({ api, port: config.scanPort || 8765, onEvent: (t, p) => emit(t, p) });
 const drive = new DriveSync({ clientId: config.googleClientId, clientSecret: config.googleClientSecret, getS: api.getS, setS: api.setS, openExternal: (u) => shell.openExternal(u) });
+const driveSvc = createDriveService({ drive, api, emit, restoreFromFile: (f) => restoreFromFile(f) });
+
+/** Ganti pangkalan data dengan fail sandaran, kemudian mulakan semula MyKlas. Data semasa disandarkan dahulu. */
+async function restoreFromFile(file) {
+  const head = Buffer.alloc(16); const fd = fs.openSync(file, 'r'); fs.readSync(fd, head, 0, 16, 0); fs.closeSync(fd);
+  if (head.toString('latin1') !== 'SQLite format 3\0') throw new Error('Fail ini bukan sandaran MyKlas yang sah');
+  await api.call('backup.create', { label: 'sebelum-pulih' });
+  db.close();
+  fs.copyFileSync(file, path.join(userData, 'myklas.db'));
+  for (const ext of ['-wal', '-shm']) { try { fs.unlinkSync(path.join(userData, 'myklas.db' + ext)); } catch {} }
+  setTimeout(() => { app.relaunch(); quitting = true; app.exit(0); }, 300);
+  return true;
+}
 
 function createWindow() {
   const hidden = process.argv.includes('--hidden');
@@ -146,15 +160,7 @@ async function fetchMessages() {
 async function onlineChores() {
   try { await license.silentCheck(); } catch {}
   await fetchMessages();
-  try {
-    const st = drive.status();
-    const last = st.lastSync || 0;
-    if (st.connected && Date.now() - last > 20 * 3600 * 1000) {
-      const f = await api.call('backup.create', { label: 'auto' });
-      await drive.upload(f, 'Sandaran');
-      emit('drive', drive.status());
-    }
-  } catch {}
+  try { await driveSvc.autoSync(); } catch {}
 }
 
 // ---------- IPC ----------
@@ -183,12 +189,19 @@ const SYS = {
     return r.filePath;
   },
   parseStudents: async ({ base64, name }) => parseStudents(Buffer.from(base64, 'base64'), name),
-  exportXlsx: async ({ sheets, defaultPath }) => SYS.saveFile({ defaultPath, filters: [{ name: 'Excel', extensions: ['xlsx'] }], base64: (await exportXlsx(sheets)).toString('base64') }),
+  // drive: nama subfolder MyKlas di Google Drive (cth. 'Laporan PBD') — salinan dimuat naik jika kandungan itu dihidupkan
+  exportXlsx: async ({ sheets, defaultPath, drive: folder }) => {
+    const f = await SYS.saveFile({ defaultPath, filters: [{ name: 'Excel', extensions: ['xlsx'] }], base64: (await exportXlsx(sheets)).toString('base64') });
+    driveSvc.mirror(f, folder, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    return f;
+  },
   // margin 0: susun atur cetakan (cth. borang OMR) sudah mempunyai jarak sendiri dari tepi kertas
   print: () => new Promise((resolve) => win.webContents.print({ printBackground: true, margins: { marginType: 'none' } }, (ok, reason) => resolve({ ok, reason }))),
-  pdf: async ({ defaultPath = 'MyKlas.pdf', pageSize = 'A4', landscape = false }) => {
+  pdf: async ({ defaultPath = 'MyKlas.pdf', pageSize = 'A4', landscape = false, drive: folder }) => {
     const data = await win.webContents.printToPDF({ pageSize, landscape, printBackground: true, margins: { marginType: 'none' }, preferCSSPageSize: true });
-    return SYS.saveFile({ defaultPath, filters: [{ name: 'PDF', extensions: ['pdf'] }], base64: data.toString('base64') });
+    const f = await SYS.saveFile({ defaultPath, filters: [{ name: 'PDF', extensions: ['pdf'] }], base64: data.toString('base64') });
+    driveSvc.mirror(f, folder, 'application/pdf');
+    return f;
   },
   'scan.open': ({ exam_id, address }) => scan.openSession(exam_id, address),
   'scan.close': ({ token }) => { scan.closeSession(token); return true; },
@@ -202,24 +215,13 @@ const SYS = {
   restoreBackup: async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Pilih fail sandaran MyKlas (.mkb)', properties: ['openFile'], filters: [{ name: 'Sandaran MyKlas', extensions: ['mkb'] }] });
     if (r.canceled || !r.filePaths[0]) return null;
-    await api.call('backup.create', { label: 'sebelum-pulih' });
-    db.close();
-    fs.copyFileSync(r.filePaths[0], path.join(userData, 'myklas.db'));
-    for (const ext of ['-wal', '-shm']) { try { fs.unlinkSync(path.join(userData, 'myklas.db' + ext)); } catch {} }
-    app.relaunch(); quitting = true; app.exit(0);
-    return true;
+    return restoreFromFile(r.filePaths[0]);
   },
   'messages.fetch': async () => { await fetchMessages(); return true; },
   'notify.apply': () => { applyLoginItem(); return true; },
   'notify.test': () => { new Notification({ title: 'MyKlas · Notifikasi ujian', body: 'Notifikasi berfungsi. Peringatan acara & waktu mengajar akan muncul begini.' }).show(); return true; },
-  'drive.status': () => drive.status(),
-  'drive.connect': () => drive.connect(),
-  'drive.disconnect': () => drive.disconnect(),
-  'drive.syncNow': async () => { const f = await api.call('backup.create', { label: 'manual' }); await drive.upload(f, 'Sandaran'); return drive.status(); },
-  'drive.uploadPdf': async ({ base64, name, folder = 'OPR' }) => {
-    const f = path.join(os.tmpdir(), name); fs.writeFileSync(f, Buffer.from(base64, 'base64'));
-    return drive.upload(f, folder, 'application/pdf');
-  },
+  ...driveSvc.handlers,
+  'drive.open': async () => { const o = await drive.overview(); shell.openExternal(o.link); return true; },
   pdfBase64: async ({ pageSize = 'A4', landscape = false }) => (await win.webContents.printToPDF({ pageSize, landscape, printBackground: true, margins: { marginType: 'none' }, preferCSSPageSize: true })).toString('base64'),
   quit: () => { quitting = true; app.quit(); return true; },
 };
