@@ -179,3 +179,38 @@ test('Peringatan: acara esok menjana peringatan sekali sahaja', async () => {
   assert.strictEqual(a.length, 1); assert.strictEqual(b.length, 0);
   assert.match(a[0].title, /esok/);
 });
+
+test('Tetapan waktu: sah, slot dialih ikut kunci, hari khas, hari persekolahan', async () => {
+  const { api } = setup();
+  await api.call('license.startTrial');
+  await api.call('subjects.add', { name: 'Sains', code: 'SN', color: '#141414' });
+  const sid = (await api.call('subjects.list'))[0].id;
+  await api.call('timetable.set', { day: 1, period: 0, subject_id: sid });   // Waktu 1
+  await api.call('timetable.set', { day: 1, period: 3, subject_id: sid });   // Waktu 3 (selepas rehat)
+  await api.call('timetable.set', { day: 5, period: 6, label: 'Perhimpunan' }); // Waktu 6 Jumaat
+  let g = await api.call('timetable.get');
+  // Masa bertindih ditolak
+  const bad = g.periods.map((p) => ({ ...p })); bad[1].t = '08:30';
+  await assert.rejects(api.call('timetable.config', { days: g.days, periods: bad }), /bertindih/);
+  // Sisip waktu baharu di awal: Waktu 1 lama mesti beralih ke indeks 1
+  const ins = [{ k: 'baru', n: 'Waktu 0', t: '07:15', e: '07:45' }, ...g.periods];
+  const dry = await api.call('timetable.config', { days: g.days, periods: ins, dryRun: true });
+  assert.equal(dry.removed, 0); assert.equal(dry.moved, 3);
+  await api.call('timetable.config', { days: g.days, periods: ins });
+  g = await api.call('timetable.get');
+  const at = (d, p) => g.slots.find((s) => s.day === d && s.period === p);
+  assert.equal(at(1, 1).subject, 'Sains'); assert.equal(at(1, 4).subject, 'Sains'); assert.ok(!at(1, 0));
+  // Jumaat lebih pendek (4 waktu pertama sahaja) → Perhimpunan (waktu 6) dibuang
+  const fri = g.periods.slice(0, 4);
+  const d2 = await api.call('timetable.config', { days: g.days, periods: g.periods, special: { 5: fri }, dryRun: true });
+  assert.equal(d2.removed, 1);
+  await api.call('timetable.config', { days: g.days, periods: g.periods, special: { 5: fri } });
+  g = await api.call('timetable.get');
+  assert.equal(g.special[5].length, 4);
+  await assert.rejects(api.call('timetable.set', { day: 5, period: 6, label: 'X' }), /tiada dalam tetapan/);
+  // Ahad–Khamis: Jumaat bukan lagi hari sekolah
+  await api.call('timetable.config', { days: [0, 1, 2, 3, 4], periods: g.periods });
+  g = await api.call('timetable.get');
+  assert.deepEqual(g.days, [0, 1, 2, 3, 4]); assert.deepEqual(g.special, {});
+  assert.equal(g.slots.filter((s) => s.day === 1).length, 2);
+});

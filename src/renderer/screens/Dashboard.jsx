@@ -60,7 +60,7 @@ function TodayCard({ t }) {
       <div style={{ background: 'var(--side)', color: '#fff', padding: '18px 22px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <div className="col" style={{ gap: 3 }}>
           <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1, color: 'var(--gold)' }}>HARI INI</span>
-          <b style={{ fontSize: 18 }}>{next ? `Seterusnya: ${next.subject}${next.class_name ? ' · ' + next.class_name : ''}` : 'Tiada lagi waktu mengajar hari ini'}</b>
+          <b style={{ fontSize: 18 }}>{next ? `Seterusnya: ${next.subject}${next.class_name ? ' · ' + next.class_name : ''}` : t.schoolDay === false ? 'Hari ini bukan hari persekolahan' : 'Tiada lagi waktu mengajar hari ini'}</b>
           {next && <span style={{ fontSize: 13, color: '#BDBDBD' }}>{next.name} · {next.start}{next.end ? ` – ${next.end}` : ''}</span>}
         </div>
         {next && <div style={{ textAlign: 'right' }}><div className="mono" style={{ fontSize: 30, fontWeight: 700, color: 'var(--gold)' }}>{next.minsTo >= 60 ? `${Math.floor(next.minsTo / 60)}j ${next.minsTo % 60}m` : `${next.minsTo} min`}</div><div style={{ fontSize: 12, color: '#BDBDBD' }}>lagi</div></div>}
@@ -73,7 +73,7 @@ function TodayCard({ t }) {
             <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--mut)' }}>{p.status === 'past' ? 'Selesai' : p.status === 'now' ? 'Sekarang' : ''}</span>
           </div>
         ))}
-        {!t.list.some((p) => p.subject) && <span style={{ color: 'var(--mut)', fontSize: 13 }}>Jadual hari ini kosong. <a href="#/jadual">Isi jadual waktu →</a></span>}
+        {t.schoolDay !== false && !t.list.some((p) => p.subject) && <span style={{ color: 'var(--mut)', fontSize: 13 }}>Jadual hari ini kosong. <a href="#/jadual">Isi jadual waktu →</a></span>}
       </div>
     </section>
   );

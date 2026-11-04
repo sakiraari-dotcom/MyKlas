@@ -61,7 +61,7 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
   };
   H['settings.get'] = ({ key, def = null }) => getS(key, def);
   H['settings.set'] = ({ key, value }) => {
-    const allowed = ['theme', 'textScale', 'lang', 'school', 'matricFormat', 'periods', 'notify', 'starCats', 'receiptMode', 'receiptFormat', 'printSize', 'drive', 'sessionYear', 'onboarded', 'omrDefaults', 'parentTemplate'];
+    const allowed = ['theme', 'textScale', 'lang', 'school', 'matricFormat', 'notify', 'starCats', 'receiptMode', 'receiptFormat', 'printSize', 'drive', 'sessionYear', 'onboarded', 'omrDefaults', 'parentTemplate'];
     if (!allowed.includes(key)) throw new ApiError('Tetapan tidak dikenali');
     if (key === 'theme' && value !== 'hitam-emas') need('themes');
     setS(key, value); return true;
@@ -289,11 +289,69 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
   H['subjects.remove'] = ({ id }) => { q('DELETE FROM subjects WHERE id=?').run(id); return true; };
   H['teaching.list'] = () => q('SELECT t.*, sb.name subject, c.name class_name FROM teaching t JOIN subjects sb ON sb.id=t.subject_id JOIN classes c ON c.id=t.class_id WHERE c.archived=0').all();
 
+  // ---------- Waktu persekolahan ----------
+  // periods: senarai asas {k, n, t, e, rehat}; special: { [hari]: senarai } untuk hari yang waktunya berbeza (cth. Jumaat);
+  // days: hari persekolahan (0=Ahad … 6=Sabtu). Slot jadual disimpan ikut indeks waktu bagi hari itu.
+  const normP = (list) => (Array.isArray(list) ? list : []).map((p, i) => ({ k: p.k || `p${i}`, n: String(p.n || ''), t: p.t, e: p.e || null, rehat: !!p.rehat }));
+  const ttConfig = () => {
+    const special = getS('periodsSpecial', {}) || {};
+    return {
+      days: getS('schoolDays', [1, 2, 3, 4, 5]),
+      periods: normP(getS('periods', DEFAULT_PERIODS)),
+      special: Object.fromEntries(Object.entries(special).map(([d, l]) => [d, normP(l)])),
+    };
+  };
+  const periodsFor = (cfg, day) => (cfg.special[day] && cfg.special[day].length ? cfg.special[day] : cfg.periods);
   H['timetable.get'] = () => ({
-    periods: getS('periods', DEFAULT_PERIODS),
+    ...ttConfig(),
     slots: q('SELECT tt.*, sb.name subject, sb.code, sb.color, c.name class_name FROM timetable tt LEFT JOIN subjects sb ON sb.id=tt.subject_id LEFT JOIN classes c ON c.id=tt.class_id').all(),
   });
+  const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const toMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  function checkPeriods(list, label) {
+    if (!list.length) throw new ApiError(`${label}: sekurang-kurangnya satu waktu diperlukan`);
+    if (list.length > 16) throw new ApiError(`${label}: maksimum 16 waktu sehari`);
+    list.forEach((p, i) => {
+      if (!String(p.n || '').trim()) throw new ApiError(`${label}: nama waktu ke-${i + 1} kosong`);
+      if (!TIME.test(p.t || '') || !TIME.test(p.e || '')) throw new ApiError(`${label}: masa "${p.n}" tidak sah (format JJ:MM)`);
+      if (toMin(p.e) <= toMin(p.t)) throw new ApiError(`${label}: "${p.n}" — masa tamat mesti selepas masa mula`);
+      if (i && toMin(p.t) < toMin(list[i - 1].e)) throw new ApiError(`${label}: "${p.n}" bertindih dengan "${list[i - 1].n}"`);
+    });
+  }
+  /** Simpan tetapan waktu. Slot jadual dipindahkan mengikut kunci waktu (k) supaya subjek kekal di tempatnya. */
+  H['timetable.config'] = ({ days, periods, special = {}, dryRun = false }) => {
+    days = [...new Set((days || []).map(Number))].filter((d) => d >= 0 && d <= 6).sort();
+    if (!days.length) throw new ApiError('Pilih sekurang-kurangnya satu hari persekolahan');
+    const base = normP(periods).map((p) => ({ ...p, n: p.n.trim() }));
+    checkPeriods(base, 'Waktu biasa');
+    const sp = {};
+    for (const [d, l] of Object.entries(special || {})) {
+      if (!days.includes(Number(d)) || !l || !l.length) continue;
+      const list = normP(l).map((p) => ({ ...p, n: p.n.trim() }));
+      checkPeriods(list, `Hari ${['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'][d]}`);
+      sp[d] = list;
+    }
+    const oldCfg = ttConfig();
+    const newCfg = { days, periods: base, special: sp };
+    const rows = q('SELECT * FROM timetable').all();
+    const moves = []; const drops = [];
+    for (const r of rows) {
+      const oldP = periodsFor(oldCfg, r.day)[r.period];
+      const idx = days.includes(r.day) && oldP ? periodsFor(newCfg, r.day).findIndex((p) => p.k === oldP.k) : -1;
+      if (idx < 0) drops.push(r); else if (idx !== r.period) moves.push([r, idx]);
+    }
+    if (dryRun) return { removed: drops.length, moved: moves.length };
+    tx(() => {
+      for (const r of drops) q('DELETE FROM timetable WHERE id=?').run(r.id);
+      for (const [r, idx] of moves) q('UPDATE timetable SET period=? WHERE id=?').run(-1 - idx, r.id);
+      q('UPDATE timetable SET period=-1-period WHERE period<0').run();
+      setS('schoolDays', days); setS('periods', base); setS('periodsSpecial', sp);
+    });
+    return { removed: drops.length, moved: moves.length };
+  };
   H['timetable.set'] = ({ day, period, subject_id, class_id, label }) => {
+    const cfg = ttConfig();
+    if (!cfg.days.includes(Number(day)) || !periodsFor(cfg, day)[period]) throw new ApiError('Waktu ini tiada dalam tetapan waktu persekolahan');
     if (!subject_id && !label) { q('DELETE FROM timetable WHERE day=? AND period=?').run(day, period); return true; }
     q('INSERT INTO timetable(day,period,subject_id,class_id,label) VALUES(?,?,?,?,?) ON CONFLICT(day,period) DO UPDATE SET subject_id=excluded.subject_id, class_id=excluded.class_id, label=excluded.label')
       .run(day, period, subject_id || null, class_id || null, label || null);
@@ -301,10 +359,11 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
   };
   H['timetable.today'] = () => {
     const d = now(); const day = d.getDay();
-    const periods = getS('periods', DEFAULT_PERIODS);
+    const cfg = ttConfig();
+    const periods = cfg.days.includes(day) ? periodsFor(cfg, day) : [];
     const slots = q('SELECT tt.*, sb.name subject, c.name class_name FROM timetable tt LEFT JOIN subjects sb ON sb.id=tt.subject_id LEFT JOIN classes c ON c.id=tt.class_id WHERE day=?').all(day);
     const mins = d.getHours() * 60 + d.getMinutes();
-    const toM = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+    const toM = toMin;
     const list = periods.map((p, i) => {
       const s = slots.find((x) => x.period === i);
       const start = toM(p.t), end = p.e ? toM(p.e) : start + 60;
@@ -312,7 +371,7 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
         status: mins >= end ? 'past' : mins >= start ? 'now' : 'later', minsTo: start - mins };
     });
     const next = list.find((p) => p.status === 'later' && p.subject && !p.rehat);
-    return { day, list, next };
+    return { day, list, next, schoolDay: cfg.days.includes(day) };
   };
 
   const evRow = (e) => ({ ...e, all_day: !!e.all_day, show_dash: !!e.show_dash, done: !!e.done });
