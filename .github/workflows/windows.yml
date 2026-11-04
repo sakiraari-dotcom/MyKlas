@@ -3,6 +3,13 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      terbit:
+        description: 'Terbitkan sebagai Release (tag v<versi package.json>)'
+        type: boolean
+        default: false
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -19,6 +26,8 @@ jobs:
           MYKLAS_CONFIG_JSON: ${{ secrets.MYKLAS_CONFIG_JSON }}
         run: |
           if [ -n "$MYKLAS_CONFIG_JSON" ]; then echo "$MYKLAS_CONFIG_JSON" > config.json; else cp config.example.json config.json; fi
+      - name: Semak config.json (keySecret, landingUrl)
+        run: node scripts/semak-config.js
       - run: node --test test/api.test.js
         env:
           MYKLAS_SKIP_BROWSER_TESTS: '1'
@@ -27,8 +36,19 @@ jobs:
         with:
           name: MyKlas-Setup
           path: release/*.exe
-      - name: Terbit ke GitHub Releases (bila tag v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Versi
+        id: v
+        shell: bash
+        run: echo "v=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Terbit ke GitHub Releases
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.terbit
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v{0}', steps.v.outputs.v) }}
+          target_commitish: ${{ github.sha }}
+          name: MyKlas ${{ steps.v.outputs.v }}
+          body: |
+            Pemasang MyKlas untuk Windows 10 / 11 (64-bit).
+            Muat turun `MyKlas-Setup-${{ steps.v.outputs.v }}.exe` di bawah. Percubaan percuma 60 hari.
+            © 2026 MyKlas · Ts Abd Rahman. Hak cipta terpelihara.
           files: release/*.exe

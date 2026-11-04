@@ -29,8 +29,8 @@ const DEFAULTS = [
     'bank_pemilik'     => '',
     'whatsapp'         => '',
     'qr_fail'          => '',     // assets/… selepas dimuat naik
-    'fail_pemasang'    => 'MyKlas-Setup-1.0.0.exe',
-    'versi'            => '1.0.0',
+    'fail_pemasang'    => 'MyKlas-Setup-1.0.1.exe',
+    'versi'            => '1.0.1',
     'siri_seterusnya'  => 3,      // 1 & 2 sudah digunakan pembangun
 ];
 
