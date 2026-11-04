@@ -2,6 +2,12 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.0.3 (belum diterbitkan)
+- Tetingkap pop-up (Tambah Acara, Tetapan Waktu, Rekod Bayaran dan lain-lain) kini sentiasa muat dalam skrin:
+  - kandungan yang panjang boleh ditatal di dalam tetingkap;
+  - tajuk dan butang Simpan kekal kelihatan;
+  - berfungsi pada skrin komputer riba kecil dan pada tetapan paparan Windows 125% atau 150%.
+
 ## 1.0.2 (belum diterbitkan)
 - **Tetapan Waktu Persekolahan** di halaman Jadual:
   - jana waktu automatik (masa mula, minit setiap waktu, rehat);

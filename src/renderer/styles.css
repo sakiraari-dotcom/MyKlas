@@ -113,13 +113,16 @@ table.t th:first-child, table.t td:first-child { padding-left: 18px; } table.t t
 .note.warn { background: var(--warn-bg); border-color: transparent; color: var(--warn); }
 .bar { height: 9px; border-radius: 999px; background: var(--line-3); overflow: hidden; } .bar > i { display: block; height: 100%; background: var(--gold); border-radius: 999px; }
 
-.overlay { position: fixed; inset: 0; background: rgba(20,20,20,.55); display: flex; justify-content: center; align-items: flex-start; padding: 64px 20px 20px; z-index: 50; overflow-y: auto; }
-.modal { width: 100%; max-width: 620px; background: var(--surface); border-radius: 16px; overflow: hidden; box-shadow: 0 24px 70px rgba(0,0,0,.4); }
+.overlay { position: fixed; inset: 0; background: rgba(20,20,20,.55); display: flex; justify-content: center; align-items: center; padding: 24px 20px; z-index: 50; }
+/* Tetingkap sentiasa muat dalam skrin: kepala & butang bawah kekal, kandungan ditatal */
+.modal { width: 100%; max-width: 620px; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); display: flex; flex-direction: column; background: var(--surface); border-radius: 16px; overflow: hidden; box-shadow: 0 24px 70px rgba(0,0,0,.4); }
 .modal.wide { max-width: 900px; }
-.modal > .mh { padding: 16px 22px; border-bottom: 1px solid var(--line-2); display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.modal > .mh { flex: none; padding: 16px 22px; border-bottom: 1px solid var(--line-2); display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .modal > .mh h2 { margin: 0; font-size: 19px; } .modal > .mh.dark { background: var(--side); color: #fff; border-bottom: 0; }
-.modal > .mb { padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; }
-.modal > .mf { padding: 13px 22px; border-top: 1px solid var(--line-2); background: var(--bg); display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.modal > .mb { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; }
+.modal > .mb > * { flex-shrink: 0; }
+.modal > .mb::-webkit-scrollbar { width: 10px; } .modal > .mb::-webkit-scrollbar-thumb { background: var(--input); border-radius: 10px; border: 2px solid var(--surface); }
+.modal > .mf { flex: none; padding: 13px 22px; border-top: 1px solid var(--line-2); background: var(--bg); display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--side); color: #fff; padding: 11px 18px; border-radius: 10px; font-size: 13.5px; z-index: 80; box-shadow: 0 10px 30px rgba(0,0,0,.3); display: flex; gap: 10px; align-items: center; }
 .toast.err { background: var(--warn); }
 
@@ -139,6 +142,7 @@ table.t th:first-child, table.t td:first-child { padding-left: 18px; } table.t t
   body * { visibility: hidden !important; }
   .print-area, .print-area * { visibility: visible !important; }
   .print-area { zoom: 1 !important; }
+  .overlay, .modal, .modal > .mb { position: static !important; max-height: none !important; overflow: visible !important; display: block !important; background: none !important; box-shadow: none !important; padding: 0 !important; }
   .print-area { position: absolute; left: 0; top: 0; width: 100%; }
   .print-area .sheet { box-shadow: none !important; margin: 0 !important; }
   .no-print { display: none !important; }
