@@ -4,6 +4,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const U = require('./util');
 const { layout } = require('./omr/layout');
 const { formSvg } = require('./omr/form-svg');
@@ -809,15 +810,17 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
   // ---------- Mesej pembangun ----------
   H['messages.list'] = () => q('SELECT * FROM dev_messages ORDER BY received_at DESC').all();
   /** Simpan mesej daripada pembangun. replace=true: senarai ialah senarai penuh yang aktif — mesej yang ditarik balik dibuang. Pulang mesej baharu. */
+  const DISPLAY = ['senarai', 'banner', 'popup'];
   H['messages.store'] = ({ items, replace = false }) => {
     const fresh = [];
     tx(() => {
       const ids = (items || []).map((m) => String(m.id));
       for (const m of items || []) {
         if (!m || !m.id || !m.title) continue;
+        const v = [String(m.title), String(m.body || ''), m.kind || 'info', m.url || null, DISPLAY.includes(m.display) ? m.display : 'senarai', m.button || null];
         const ex = q('SELECT id FROM dev_messages WHERE id=?').get(String(m.id));
-        if (ex) q('UPDATE dev_messages SET title=?, body=?, kind=?, url=? WHERE id=?').run(String(m.title), String(m.body || ''), m.kind || 'info', m.url || null, String(m.id));
-        else { q('INSERT INTO dev_messages(id,title,body,kind,url) VALUES(?,?,?,?,?)').run(String(m.id), String(m.title), String(m.body || ''), m.kind || 'info', m.url || null); fresh.push({ id: String(m.id), title: String(m.title), body: String(m.body || '') }); }
+        if (ex) q('UPDATE dev_messages SET title=?, body=?, kind=?, url=?, display=?, button=? WHERE id=?').run(...v, String(m.id));
+        else { q('INSERT INTO dev_messages(title,body,kind,url,display,button,id) VALUES(?,?,?,?,?,?,?)').run(...v, String(m.id)); fresh.push({ id: String(m.id), title: v[0], body: v[1], display: v[4] }); }
       }
       if (replace) { const all = q('SELECT id FROM dev_messages').all().map((r) => r.id); for (const id of all) if (!ids.includes(id)) q('DELETE FROM dev_messages WHERE id=?').run(id); }
     });
@@ -825,6 +828,18 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
     return fresh;
   };
   H['messages.read'] = ({ id }) => { q('UPDATE dev_messages SET read=1 WHERE id=?').run(id); return true; };
+  /** Tutup sepanduk / tetingkap timbul (turut dikira dibaca). */
+  H['messages.dismiss'] = ({ id }) => { q('UPDATE dev_messages SET read=1, dismissed=1 WHERE id=?').run(id); return true; };
+  /** Sepanduk (Papan Pemuka) & tetingkap timbul yang belum ditutup. */
+  H['messages.active'] = () => ({
+    banners: q("SELECT * FROM dev_messages WHERE display='banner' AND dismissed=0 ORDER BY received_at DESC").all(),
+    popups: q("SELECT * FROM dev_messages WHERE display='popup' AND dismissed=0 ORDER BY received_at").all(),
+  });
+  /** Mesej dibaca yang belum dilaporkan ke laman (untuk kiraan "Dibaca" di admin). */
+  H['messages.unreported'] = () => q('SELECT id FROM dev_messages WHERE read=1 AND read_sent=0').all().map((r) => r.id);
+  H['messages.markReported'] = ({ ids }) => { for (const id of ids || []) q('UPDATE dev_messages SET read_sent=1 WHERE id=?').run(String(id)); return true; };
+  /** ID pemasangan rawak tanpa nama (bukan ID komputer) — untuk kiraan Diterima/Dibaca sahaja. */
+  H['app.installId'] = () => { let id = getS('installId', null); if (!id) { id = crypto.randomUUID(); setS('installId', id); } return id; };
 
   // ---------- Sandaran ----------
   H['backup.create'] = ({ label = 'manual', dir } = {}) => {
@@ -842,7 +857,7 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
 
   // ---------- Pengedar ----------
   // Selepas percubaan tamat / lesen tidak sah: aplikasi DIKUNCI PENUH kecuali panggilan lesen.
-  const OPEN_WHEN_LOCKED = new Set(['app.bootstrap', 'license.status', 'license.startTrial', 'license.activate', 'license.parse', 'settings.get', 'messages.list', 'messages.read', 'messages.store']);
+  const OPEN_WHEN_LOCKED = new Set(['app.bootstrap', 'license.status', 'license.startTrial', 'license.activate', 'license.parse', 'settings.get', 'messages.list', 'messages.read', 'messages.store', 'messages.dismiss', 'messages.active', 'messages.unreported', 'messages.markReported', 'app.installId']);
   async function call(name, args = {}) {
     const fn = H[name];
     if (!fn) throw new ApiError(`API tidak dikenali: ${name}`);

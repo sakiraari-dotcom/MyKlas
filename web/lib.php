@@ -216,17 +216,34 @@ Halaman pesanan: " . base_url() . "/pesanan.php?no={$o['no']}&t={$o['t']}");
 }
 
 // ---------- Mesej kepada pengguna aplikasi ----------
-const MSG_KIND = ['info' => 'Info', 'update' => 'Kemas kini', 'promo' => 'Tawaran'];
+const MSG_KIND = ['info' => 'Makluman', 'update' => 'Kemas Kini', 'penting' => 'Penting', 'promo' => 'Promosi'];
+const MSG_STYLE = [
+    'info'    => ['bg' => '#FFFFFF', 'bd' => '#E7E2D8', 'tag' => '#141414', 'fg' => '#FFFFFF'],
+    'update'  => ['bg' => '#FBF6E9', 'bd' => '#E7D9B0', 'tag' => '#C9A227', 'fg' => '#141414'],
+    'penting' => ['bg' => '#FFF1EB', 'bd' => '#F2C9B5', 'tag' => '#9A3412', 'fg' => '#FFFFFF'],
+    'promo'   => ['bg' => '#F6EED8', 'bd' => '#E7D9B0', 'tag' => '#7A6118', 'fg' => '#FFFFFF'],
+];
+const MSG_DISPLAY = ['banner' => 'Sepanduk di atas Papan Pemuka', 'popup' => 'Tetingkap timbul (wajib dibaca)', 'senarai' => 'Senarai Mesej sahaja (senyap)'];
 const MSG_TARGET = ['percubaan' => 'Pengguna percubaan', 'basic' => 'Pakej Basic', 'advance' => 'Pakej Advance', 'tamat' => 'Percubaan tamat'];
 function messages_all(): array { return read_json('mesej.json', []); }
-/** Mesej yang sedang aktif untuk sasaran tertentu (null = semua). */
-function messages_live(?string $target = null): array {
+/** Sah untuk satu pemasangan? (sasaran pakej, versi lama, key tertentu, tempoh) */
+function message_matches(array $m, ?string $target = null, string $ver = '', string $key = ''): bool {
     $today = date('Y-m-d');
-    return array_values(array_filter(messages_all(), function ($m) use ($today, $target) {
-        if (empty($m['aktif'])) return false;
-        if (!empty($m['mula']) && $m['mula'] > $today) return false;
-        if (!empty($m['tamat']) && $m['tamat'] < $today) return false;
-        if ($target && !empty($m['sasaran']) && !in_array($target, $m['sasaran'], true)) return false;
-        return true;
-    }));
+    if (empty($m['aktif'])) return false;
+    if (!empty($m['mula']) && $m['mula'] > $today) return false;
+    if (!empty($m['tamat']) && $m['tamat'] < $today) return false;
+    if ($target !== null && !empty($m['sasaran']) && !in_array($target, $m['sasaran'], true)) return false;
+    if (!empty($m['versi_bawah']) && ($ver === '' || version_compare($ver, $m['versi_bawah'], '>='))) return false;
+    if (!empty($m['keys']) && !in_array(strtoupper($key), $m['keys'], true)) return false;
+    return true;
+}
+function messages_live(?string $target = null, string $ver = '', string $key = '', bool $admin = false): array {
+    return array_values(array_filter(messages_all(), fn($m) => $admin
+        ? (!empty($m['aktif']) && (empty($m['mula']) || $m['mula'] <= date('Y-m-d')) && (empty($m['tamat']) || $m['tamat'] >= date('Y-m-d')))
+        : message_matches($m, $target, $ver, $key)));
+}
+/** Pemasangan aktif (30 hari) — ID rawak tanpa nama daripada aplikasi. */
+function installs_active(int $days = 30): array {
+    $cut = date('c', time() - $days * 86400);
+    return array_filter(read_json('pemasangan.json', []), fn($x) => ($x['akhir'] ?? '') >= $cut);
 }

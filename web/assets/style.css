@@ -222,3 +222,26 @@ table.t th { font: 600 11.5px/1.2 'IBM Plex Mono', monospace; letter-spacing: .0
 .omr-steps p { margin: 0; color: var(--mut); font-size: 15px; }
 @media (max-width: 900px) { .shot { transform: none; margin-top: 8px; } .omr-steps { grid-template-columns: 1fr; } }
 @media (max-width: 900px) { .hero .wrap > .shot { display: block; } }
+
+/* Admin · Mesej kepada pengguna */
+.pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill input { position: absolute; opacity: 0; pointer-events: none; }
+.pill span { display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--input); background: #fff; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.pill input:checked + span { background: var(--ink); color: #fff; border-color: var(--ink); }
+.pill input:focus-visible + span { outline: 3px solid var(--gold); outline-offset: 2px; }
+.pv-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+.pv { position: relative; display: flex; min-height: 380px; border: 1px solid var(--input); border-radius: 12px; overflow: hidden; background: #FAF8F3; }
+.pv-side { width: 24%; background: var(--ink); padding: 14px 10px; display: flex; flex-direction: column; gap: 8px; }
+.pv-side img { width: 36px; margin-bottom: 6px; } .pv-side i { height: 24px; border-radius: 6px; background: #262626; } .pv-side i.on { background: var(--gold); }
+.pv-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.pv-top { height: 44px; background: #fff; border-bottom: 1px solid var(--line); }
+.pv-banner { margin: 12px; border: 1px solid; border-left-width: 5px; border-radius: 10px; padding: 12px 14px; gap: 12px; align-items: flex-start; font-size: 13px; }
+.pv-banner b { display: block; font-size: 14px; } .pv-banner p { margin: 4px 0 8px; color: var(--ink-2); line-height: 1.5; white-space: pre-wrap; }
+.pv-btn { display: inline-block; font-size: 12px; font-weight: 700; padding: 7px 11px; border-radius: 7px; background: var(--ink); color: #fff; }
+.pv-btn.ghost { background: #fff; color: var(--ink); border: 1px solid var(--input); }
+.pv-cards { padding: 0 12px 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pv-cards i { height: 56px; border-radius: 8px; background: #fff; border: 1px solid var(--line); } .pv-cards i.w { grid-column: span 3; height: 110px; }
+.pv-pop { position: absolute; inset: 0; background: rgba(20,20,20,.55); align-items: center; justify-content: center; padding: 16px; }
+.pv-box { width: 100%; max-width: 340px; background: #fff; border-radius: 12px; overflow: hidden; font-size: 13px; color: var(--ink-2); line-height: 1.5; }
+.pv-box b { color: var(--ink); } .pv-strip { height: 5px; }
+@media (max-width: 900px) { #msgEditor { grid-template-columns: 1fr !important; } }

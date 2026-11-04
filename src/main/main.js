@@ -105,26 +105,40 @@ async function tick() {
   } catch (e) { /* lesen tamat dsb. */ }
 }
 
-// Mesej daripada pembangun — dari laman jualan (admin › Mesej kepada Pengguna). Disasarkan ikut pakej/percubaan.
+// Mesej daripada pembangun — dari laman jualan (admin › Mesej kepada Pengguna).
+// Disasarkan ikut pakej/percubaan, versi aplikasi atau key. ID pemasangan rawak (tanpa nama) untuk kiraan Diterima/Dibaca.
+const msgBase = () => config.messagesUrl || `${String(config.landingUrl || LANDING).replace(/\/+$/, '')}/api/mesej.php`;
+async function getJSON(url) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+  try { const res = await fetch(url, { signal: ctl.signal }); return res.ok ? await res.json() : null; } finally { clearTimeout(t); }
+}
+async function reportReads() {
+  try {
+    const ids = await api.call('messages.unreported');
+    if (!ids.length) return;
+    const pid = await api.call('app.installId');
+    const r = await getJSON(`${msgBase()}?action=read&pid=${encodeURIComponent(pid)}&ids=${encodeURIComponent(ids.join(','))}`);
+    if (r && r.ok) await api.call('messages.markReported', { ids });
+  } catch { /* luar talian — cuba lagi kemudian */ }
+}
 async function fetchMessages() {
   try {
-    const base = config.messagesUrl || `${String(config.landingUrl || LANDING).replace(/\/+$/, '')}/api/mesej.php`;
     const st = license.status();
     const target = st.mode === 'trial' ? 'percubaan' : st.mode === 'active' ? (st.pkg === 'basic' ? 'basic' : 'advance') : 'tamat';
-    const url = `${base}?action=messages&sasaran=${target}&v=${encodeURIComponent(app.getVersion())}`;
-    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
-    const res = await fetch(url, { signal: ctl.signal }); clearTimeout(t);
-    if (!res.ok) return;
-    const r = await res.json();
+    const pid = await api.call('app.installId');
+    const q = new URLSearchParams({ action: 'messages', sasaran: target, v: app.getVersion(), pid });
+    if (st.key) q.set('key', st.key);
+    const r = await getJSON(`${msgBase()}?${q}`);
     if (!r || !Array.isArray(r.items)) return;
     const fresh = await api.call('messages.store', { items: r.items, replace: true });
     const n = api.getS('notify', { win: true });
     if (fresh.length && n.win !== false) {
       const m = fresh[0];
       const note = new Notification({ title: fresh.length > 1 ? `${fresh.length} mesej baharu daripada MyKlas` : `MyKlas: ${m.title}`, body: fresh.length > 1 ? fresh.map((x) => x.title).join(' · ') : m.body.slice(0, 180), icon: path.join(ROOT, 'build', 'icon.png') });
-      note.on('click', () => { if (win) { win.show(); win.focus(); emit('navigate', '/mesej'); } });
+      note.on('click', () => { if (win) { win.show(); win.focus(); if (m.display === 'senarai') emit('navigate', '/mesej'); } });
       note.show();
     }
+    await reportReads();
   } catch { /* luar talian */ }
 }
 
@@ -144,7 +158,11 @@ async function onlineChores() {
 
 // ---------- IPC ----------
 ipcMain.handle('api', async (_e, name, args) => {
-  try { return { ok: true, data: await api.call(name, args) }; }
+  try {
+    const data = await api.call(name, args);
+    if (name === 'messages.read' || name === 'messages.dismiss') setTimeout(reportReads, 300);
+    return { ok: true, data };
+  }
   catch (err) { return { ok: false, error: err.message, code: err.code || 'ralat' }; }
 });
 

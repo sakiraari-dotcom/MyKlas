@@ -238,7 +238,12 @@ const MIGRATIONS = [
   );
   `,
   // 2 · Warna putih dibuang daripada pilihan warna subjek (tidak jelas pada skrin) → ungu
-  `UPDATE subjects SET color='#6B4FA0' WHERE upper(color) IN ('#FFFFFF','#FFF');`
+  `UPDATE subjects SET color='#6B4FA0' WHERE upper(color) IN ('#FFFFFF','#FFF');`,
+  // 3 · Mesej pembangun: cara papar (senarai / sepanduk / tetingkap timbul), teks butang, ditutup, laporan dibaca
+  `ALTER TABLE dev_messages ADD COLUMN display TEXT NOT NULL DEFAULT 'senarai';
+   ALTER TABLE dev_messages ADD COLUMN button TEXT;
+   ALTER TABLE dev_messages ADD COLUMN dismissed INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE dev_messages ADD COLUMN read_sent INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 function open(file) {

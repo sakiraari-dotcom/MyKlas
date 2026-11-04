@@ -1,3 +1,4 @@
+import { MessageBanners } from './MesejPaparan';
 import React from 'react';
 import { api, Btn, Card, Icon, Page, Stat, useApp, useData, fmtDate, monShort, Loading, Empty } from '../ui';
 
@@ -9,6 +10,7 @@ export default function Dashboard() {
   return (
     <Page title="Papan Pemuka" crumb={`${greet}, ${app.profile?.nick || 'cikgu'} · ${fmtDate(new Date().toISOString(), { day: true, long: true })}`}
       actions={<><Btn icon="star" onClick={() => (window.location.hash = '/bintang')}>Beri bintang</Btn><Btn kind="primary" icon="scan" onClick={() => (window.location.hash = '/peperiksaan')}>Imbas OMR</Btn></>}>
+      <MessageBanners />
       {!d ? <Loading /> : <>
         <div className="grid g4">
           <Stat k="Jumlah murid" v={d.students} n={`${d.classes} kelas`} />

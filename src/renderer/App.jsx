@@ -7,6 +7,7 @@ import { Welcome, LockScreen, UpgradeModal } from './screens/Lesen';
 import Setup from './screens/Setup';
 import SearchModal from './screens/Carian';
 import { RemindersPopup } from './screens/Peringatan';
+import { MessagePopup } from './screens/MesejPaparan';
 import { ROUTES } from './routes';
 
 function useHash() {
@@ -95,6 +96,7 @@ export default function App() {
       {upgrade && <UpgradeModal feature={upgrade} onClose={() => setUpgrade(null)} />}
       {search && <SearchModal onClose={() => setSearch(false)} />}
       {showRem && <RemindersPopup onClose={() => setShowRem(false)} />}
+      {!showRem && boot.onboarded && (L.mode === 'trial' || L.mode === 'active') && <MessagePopup />}
       {toast && <div className={`toast ${toast.kind === 'err' ? 'err' : ''}`} role="status">{toast.msg}</div>}
     </AppCtx.Provider>
   );

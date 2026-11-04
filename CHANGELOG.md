@@ -2,6 +2,17 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.0.6 (belum diterbitkan)
+- Mesej pembangun boleh dipaparkan dengan **dua cara, dipilih oleh admin**:
+  - **Sepanduk di atas Papan Pemuka**, yang ditutup dengan ✕;
+  - **Tetingkap timbul (wajib dibaca)**, yang muncul sebaik MyKlas dibuka dan hanya boleh ditutup dengan butang.
+  - Pilihan ketiga: masuk menu Mesej sahaja, secara senyap.
+- 4 jenis mesej dengan warna sendiri: Makluman, Kemas Kini, **Penting**, Promosi.
+- Teks butang boleh ditetapkan sendiri, contohnya "Muat turun versi 1.0.6".
+- Sasaran mesej: semua, ikut pakej, **versi aplikasi lama sahaja**, atau **key tertentu**.
+- Kiraan **Diterima / Dibaca** di admin menggunakan ID pemasangan rawak tanpa nama.
+- Admin: pratonton langsung bagaimana mesej dipaparkan dalam aplikasi guru, dan kad bilangan pemasangan aktif (30 hari).
+
 ## 1.0.5 (belum diterbitkan)
 - **Mesej daripada pembangun** kini diambil dari laman jualan (admin › Mesej kepada Pengguna):
   - mesej disasarkan ikut pengguna: percubaan, Basic, Advance atau percubaan tamat;
