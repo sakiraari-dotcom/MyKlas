@@ -37,7 +37,9 @@ jobs:
         shell: bash
         run: echo "v=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       # Nama artifak mengandungi versi supaya muat turun tidak keliru dengan binaan lama
+      # Kuota storan artifak penuh tidak boleh menghalang penerbitan Release
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: MyKlas-Setup-${{ steps.v.outputs.v }}
           path: release/*.exe
