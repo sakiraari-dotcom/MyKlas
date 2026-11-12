@@ -2,6 +2,12 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.1.6 · Mesej jelas bila kebenaran Drive tidak ditanda
+- **Dibetulkan:** jika guru tidak menanda kotak Google Drive pada skrin kebenaran Google, MyKlas memaparkan "Perlu perhatian — Request had insufficient authentication scopes", dan sync tidak pernah berjaya. Kini:
+  - semasa log masuk, MyKlas menyemak kebenaran yang benar-benar diberi. Jika Drive tiada, sambungan tidak dibuat, token dibatalkan, dan mesej BM dipaparkan meminta guru **menanda kotak Google Drive** semasa log masuk semula;
+  - sambungan lama yang tiada kebenaran Drive diputuskan secara automatik dengan mesej yang sama, supaya guru boleh terus menekan Sambung Akaun Google semula.
+- Ujian baharu untuk kedua-dua keadaan (pelayan Google tiruan).
+
 ## 1.1.5 · Google Drive diaktifkan
 - Binaan pertama yang mengandungi **Client ID Google** pembangun, dalam rahsia `MYKLAS_CONFIG_JSON`. Butang **Sambung Akaun Google** kini aktif.
 - Tiada perubahan kod aplikasi berbanding 1.1.4. Versi dinaikkan supaya pemasang yang mempunyai Drive aktif mudah dibezakan.

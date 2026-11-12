@@ -42,6 +42,8 @@ function decryptBuf(buf, password) {
   try { return Buffer.concat([d.update(buf.subarray(o)), d.final()]); } catch { const e = new Error('Kata laluan sandaran salah'); e.code = 'katalaluan'; throw e; }
 }
 
+const NO_SCOPE_MSG = 'Kebenaran Google Drive tidak diberikan. Tekan Sambung Akaun Google sekali lagi dan TANDA kotak Google Drive ("lihat, edit, cipta dan padam fail Google Drive tertentu") semasa log masuk.';
+
 class DriveError extends Error { constructor(msg, code) { super(msg); this.code = code; } }
 
 class DriveSync {
@@ -115,6 +117,11 @@ class DriveSync {
     try { code = await waitCode; } finally { close(); }
     const tok = await this._token({ code, code_verifier: verifier, redirect_uri: redirect, grant_type: 'authorization_code' });
     if (!tok.refresh_token) throw new DriveError('Google tidak memberi token kekal. Cuba sambung semula.');
+    // Skrin kebenaran Google membolehkan guru tidak menanda kotak Drive — semak skop yang benar-benar diberi
+    if (tok.scope && !String(tok.scope).split(/\s+/).includes(SCOPE)) {
+      try { await fetch(this.ep.revoke + '?token=' + encodeURIComponent(tok.refresh_token), { method: 'POST' }); } catch {}
+      throw new DriveError(NO_SCOPE_MSG, 'scope');
+    }
     let email = null;
     try { const me = await (await fetch(this.ep.userinfo, { headers: { Authorization: `Bearer ${tok.access_token}` } })).json(); email = me.email; } catch {}
     this.setS('driveAuth', { refresh_token: tok.refresh_token, access_token: tok.access_token, expires: Date.now() + tok.expires_in * 1000, email, connectedAt: Date.now() });
@@ -156,6 +163,11 @@ class DriveSync {
     catch (e) { throw new DriveError('Tiada sambungan internet', 'offline'); }
     if (raw && r.ok) return Buffer.from(await r.arrayBuffer());
     const j = r.status === 204 ? {} : await r.json().catch(() => ({}));
+    if (r.status === 403 && /insufficient.*scope|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(JSON.stringify(j))) {
+      // Sambungan lama tanpa kebenaran Drive — putuskan supaya guru boleh sambung semula dengan betul
+      this.setS('driveAuth', null); this.setS('driveFolders', {});
+      throw new DriveError(NO_SCOPE_MSG, 'auth');
+    }
     if (!r.ok) throw new DriveError((j.error && j.error.message) || `Ralat Google Drive (${r.status})`, r.status === 401 ? 'auth' : 'api');
     return j;
   }

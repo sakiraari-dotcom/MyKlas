@@ -162,3 +162,19 @@ test('Drive: penyulitan AES-GCM pergi-balik', () => {
   assert.ok(decryptBuf(enc, 'abc12345').equals(plain));
   assert.throws(() => decryptBuf(enc, 'salah'), /salah/);
 });
+
+test('Drive: guru tidak menanda kotak Drive semasa log masuk → mesej jelas, tidak disambung', async () => {
+  const { g, drive, svc } = await setup();
+  try {
+    g.state.noDriveScope = true;
+    await assert.rejects(drive.connect(), /TANDA kotak Google Drive/);
+    assert.strictEqual(drive.status().connected, false);
+    assert.strictEqual(g.state.revoked.length, 1, 'token tanpa Drive dibatalkan');
+    // sambungan lama (sebelum 1.1.6) tanpa skop Drive → diputuskan dengan mesej jelas
+    g.state.noDriveScope = false;
+    await drive.connect();
+    const at = drive.getS('driveAuth').access_token; g.state.scopeless.add(at);
+    await assert.rejects(svc.sync(true), /TANDA kotak Google Drive/);
+    assert.strictEqual(drive.status().connected, false);
+  } finally { await g.close(); }
+});

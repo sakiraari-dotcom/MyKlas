@@ -7,7 +7,7 @@ const FOLDER = 'application/vnd.google-apps.folder';
 
 function startFakeGoogle() {
   const files = new Map(); // id -> { id, name, mimeType, parents, data, createdTime, trashed }
-  const state = { offline: false, email: 'guru.contoh@gmail.com', calls: [], tokens: new Set(), refresh: new Set(), revoked: [] };
+  const state = { scopeless: new Set(), noDriveScope: false, offline: false, email: 'guru.contoh@gmail.com', calls: [], tokens: new Set(), refresh: new Set(), revoked: [] };
   let seq = 0;
   const id = () => 'f' + (++seq).toString(36) + crypto.randomBytes(3).toString('hex');
 
@@ -26,6 +26,7 @@ function startFakeGoogle() {
   const pub = (f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, size: f.data ? String(f.data.length) : undefined, createdTime: f.createdTime });
   const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
   const authed = (req) => state.tokens.has(String(req.headers.authorization || '').replace(/^Bearer /, ''));
+  const scopeless = (req) => state.scopeless.has(String(req.headers.authorization || '').replace(/^Bearer /, ''));
 
   const srv = http.createServer(async (req, res) => {
     if (state.offline) { req.socket.destroy(); return; }
@@ -43,13 +44,19 @@ function startFakeGoogle() {
     if (u.pathname === '/token') {
       const p = new URLSearchParams(body.toString());
       const at = 'at-' + crypto.randomBytes(6).toString('hex'); state.tokens.add(at);
-      if (p.get('grant_type') === 'authorization_code') { const rt = 'rt-' + crypto.randomBytes(6).toString('hex'); state.refresh.add(rt); return json(res, 200, { access_token: at, refresh_token: rt, expires_in: 3600 }); }
+      if (p.get('grant_type') === 'authorization_code') {
+        const rt = 'rt-' + crypto.randomBytes(6).toString('hex'); state.refresh.add(rt);
+        const scope = state.noDriveScope ? 'openid https://www.googleapis.com/auth/userinfo.email' : 'https://www.googleapis.com/auth/drive.file openid https://www.googleapis.com/auth/userinfo.email';
+        if (state.noDriveScope) state.scopeless.add(at);
+        return json(res, 200, { access_token: at, refresh_token: rt, expires_in: 3600, scope });
+      }
       if (p.get('grant_type') === 'refresh_token') { if (!state.refresh.has(p.get('refresh_token'))) return json(res, 400, { error: 'invalid_grant' }); return json(res, 200, { access_token: at, expires_in: 3600 }); }
       return json(res, 400, { error: 'unsupported_grant_type' });
     }
     if (u.pathname === '/revoke') { state.revoked.push(u.searchParams.get('token')); state.refresh.delete(u.searchParams.get('token')); return json(res, 200, {}); }
     if (u.pathname === '/userinfo') return authed(req) ? json(res, 200, { email: state.email }) : json(res, 401, { error: { message: 'unauth' } });
     if (!authed(req)) return json(res, 401, { error: { message: 'Invalid Credentials' } });
+    if (scopeless(req)) return json(res, 403, { error: { code: 403, message: 'Request had insufficient authentication scopes.', status: 'PERMISSION_DENIED', details: [{ reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' }] } });
 
     if (u.pathname === '/drive/v3/files' && req.method === 'GET') {
       const list = [...files.values()].filter((f) => matchQuery(u.searchParams.get('q') || '', f)).sort((a, b) => b.createdTime.localeCompare(a.createdTime));
