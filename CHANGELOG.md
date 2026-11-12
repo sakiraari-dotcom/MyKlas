@@ -2,6 +2,10 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.1.5 · Google Drive diaktifkan
+- Binaan pertama yang mengandungi **Client ID Google** pembangun, dalam rahsia `MYKLAS_CONFIG_JSON`. Butang **Sambung Akaun Google** kini aktif.
+- Tiada perubahan kod aplikasi berbanding 1.1.4. Versi dinaikkan supaya pemasang yang mempunyai Drive aktif mudah dibezakan.
+
 ## Laman web · 12 Nov 2026 (tiada perubahan aplikasi; versi aplikasi kekal 1.1.4)
 - Halaman baharu **Dasar Privasi** (`privasi.php`) dan **Terma Perkhidmatan** (`terma.php`). Google mewajibkan kedua-duanya sebelum aplikasi boleh diterbitkan (*Publish app*) untuk sambungan Google Drive. Kandungan Dasar Privasi:
   - data kelas kekal dalam komputer guru;
