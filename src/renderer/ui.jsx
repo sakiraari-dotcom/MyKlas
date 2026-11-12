@@ -226,3 +226,89 @@ export const rm = (n) => `RM${Number(n || 0).toFixed(2)}`;
 export function useDebounced(v, ms = 200) { const [d, setD] = useState(v); useEffect(() => { const t = setTimeout(() => setD(v), ms); return () => clearTimeout(t); }, [v, ms]); return d; }
 export { api, sys, useMemo };
 export { fileToBase64 } from './bridge';
+
+// ---------- Gambar (OPR / Minit) ----------
+const b64ToBlob = (b64, mime) => { const s = atob(b64); const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return new Blob([a], { type: mime }); };
+const bufToB64 = (buf) => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+
+/** Mampatkan satu gambar (hasil pickImages/decodeImage) kepada JPEG ≤1600 px — supaya PDF kekal kecil. */
+export async function toJpeg(item, max = 1600, q = 0.82) {
+  if (item.error) throw new Error(`${item.name}: ${item.error}`);
+  let src, w, h;
+  if (item.raw) {
+    const c0 = document.createElement('canvas'); c0.width = item.raw.width; c0.height = item.raw.height;
+    const bytes = b64ToBlob(item.raw.base64, 'application/octet-stream');
+    c0.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(await bytes.arrayBuffer()), item.raw.width, item.raw.height), 0, 0);
+    src = c0; w = c0.width; h = c0.height;
+  } else {
+    try { src = await createImageBitmap(b64ToBlob(item.base64, item.mime), { imageOrientation: 'from-image' }); }
+    catch { throw new Error(`${item.name}: format gambar tidak disokong`); }
+    w = src.width; h = src.height;
+  }
+  const s = Math.min(1, max / Math.max(w, h));
+  const c = document.createElement('canvas'); c.width = Math.round(w * s); c.height = Math.round(h * s);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', q);
+}
+
+/** Proses senarai gambar → { photos: [dataURL JPEG], errors: [mesej] } */
+async function processImages(items) {
+  const photos = [], errors = [];
+  for (const it of items) { try { photos.push(await toJpeg(it)); } catch (e) { errors.push(e.message); } }
+  return { photos, errors };
+}
+
+/** Fail yang diseret masuk (FileList) → gambar JPEG. HEIC dinyahkod oleh proses utama. */
+async function readDropped(files, max) {
+  const items = [];
+  for (const f of [...files].slice(0, max)) {
+    if (f.size > 40 * 1024 * 1024) { items.push({ name: f.name, error: 'Fail terlalu besar (lebih 40 MB)' }); continue; }
+    const b64 = bufToB64(await f.arrayBuffer());
+    if (/\.(heic|heif)$/i.test(f.name) || /heic|heif/i.test(f.type)) items.push(await sys('decodeImage', { name: f.name, base64: b64 }));
+    else items.push({ name: f.name, mime: f.type || 'image/jpeg', base64: b64 });
+  }
+  return processImages(items);
+}
+
+/**
+ * Petak gambar ikut mockup OPR ("+ Gambar 1 … 4"): klik petak kosong untuk memilih (boleh pilih beberapa sekali gus),
+ * atau seret gambar dari folder ke petak. Gambar dimampatkan secara automatik.
+ */
+export function PhotoSlots({ photos = [], max = 4, onChange, cols = 4, title = 'Pilih gambar' }) {
+  const app = useApp();
+  const [busy, setBusy] = useState(false);
+  const [over, setOver] = useState(false);
+  const room = max - photos.length;
+  const add = async (getter) => {
+    if (room <= 0) return app.fail(new Error(`Maksimum ${max} gambar`));
+    setBusy(true);
+    try {
+      const { photos: got, errors } = await getter(room);
+      if (got.length) onChange([...photos, ...got].slice(0, max));
+      if (errors.length) app.fail(new Error(`${errors.length} gambar tidak dapat dimasukkan — ${errors[0]}`));
+    } catch (e) { app.fail(e); }
+    setBusy(false);
+  };
+  const pick = () => add(async (n) => processImages(await sys('pickImages', { title, max: n })));
+  const drop = (e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) add((n) => readDropped(e.dataTransfer.files, n)); };
+  return (
+    <div className="col" style={{ gap: 8 }} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: 8, outline: over ? '2px dashed var(--gold)' : 'none', outlineOffset: 4, borderRadius: 8 }}>
+        {Array.from({ length: max }, (_, i) => photos[i] ? (
+          <div key={i} style={{ position: 'relative', aspectRatio: '4 / 3', borderRadius: 8, overflow: 'hidden', background: 'var(--line-3)' }}>
+            <img src={photos[i]} alt={`Gambar ${i + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+            <button type="button" aria-label={`Buang gambar ${i + 1}`} onClick={() => onChange(photos.filter((_, j) => j !== i))}
+              style={{ position: 'absolute', top: 4, right: 4, width: 28, height: 28, borderRadius: '50%', border: 0, background: 'rgba(20,20,20,0.75)', color: '#fff', fontSize: 16, lineHeight: '28px', cursor: 'pointer', padding: 0 }}>×</button>
+          </div>
+        ) : (
+          <button key={i} type="button" disabled={busy} onClick={pick}
+            style={{ aspectRatio: '4 / 3', borderRadius: 8, border: '1px dashed var(--line)', background: 'var(--bg)', font: 'inherit', fontSize: 12, color: 'var(--mut)', cursor: busy ? 'wait' : 'pointer' }}>
+            {busy && i === photos.length ? 'Memproses…' : `+ Gambar ${i + 1}`}
+          </button>
+        ))}
+      </div>
+      <span style={{ fontSize: 12, color: 'var(--mut)' }}>Gambar dimampatkan secara automatik supaya PDF kekal kecil. Boleh pilih beberapa gambar sekali gus, atau seret gambar dari folder ke sini. JPG, PNG, WEBP, HEIC (iPhone).</span>
+    </div>
+  );
+}

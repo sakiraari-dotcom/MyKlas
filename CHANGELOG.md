@@ -2,6 +2,22 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.1.4 (belum diterbitkan) · Gambar OPR & Minit: semua format telefon
+- **Dibetulkan:** kotak "Pilih gambar aktiviti" hanya menerima JPG dan PNG, jadi gambar telefon tidak kelihatan. Kesan pada format:
+  - **HEIC** (iPhone);
+  - **WEBP** (WhatsApp / Telegram).
+- Kotak pilih gambar kini:
+  - menerima JPG, PNG, WEBP, HEIC/HEIF, GIF, BMP dan AVIF, serta pilihan **"Semua fail"**;
+  - dibuka terus di folder **Pictures**;
+  - membenarkan **beberapa gambar dipilih sekali gus**.
+- Gambar **dimampatkan secara automatik** kepada JPEG ≤1600 px, supaya PDF kekal kecil. Contohnya, gambar 12 MP menjadi kira-kira 300 KB. Orientasi gambar telefon (EXIF) diikut.
+- **OPR** mengikut mockup: 4 petak "+ Gambar 1…4" dengan nota pemampatan. Setiap gambar ada butang × untuk dibuang.
+- Idea baharu (tiada dalam mockup):
+  - **Minit Mesyuarat** kini ada **Lampiran gambar** (sehingga 6), dicetak sebagai "LAMPIRAN: GAMBAR MESYUARAT" selepas tandatangan;
+  - gambar boleh **diseret** dari folder terus ke petak gambar.
+- Kebergantungan baharu: `heic-decode` 2.1.0, untuk menyahkod gambar iPhone.
+- Ujian baharu `test/images.test.js`, dengan contoh HEIC / WEBP / JPG berputar / PNG.
+
 ## 1.1.3 (belum diterbitkan) · Tukar bilangan soalan & padam peperiksaan
 - **Ubah peperiksaan** kini boleh menukar **bilangan soalan** (20 / 40 / 60) dan **pilihan jawapan** (A–D / A–E), untuk kes tersalah pilih jenis borang OMR.
   - Skema jawapan yang sedia ada dikekalkan setakat bilangan soalan baharu. Jawapan "E" dikosongkan jika ditukar kepada A–D.

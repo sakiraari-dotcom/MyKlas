@@ -11,6 +11,7 @@ const { ScanServer, lanAddresses } = require('../core/scan-server');
 const { parseStudents, exportXlsx } = require('./importer');
 const { DriveSync } = require('./drive');
 const { createDriveService } = require('./drive-service');
+const images = require('./images');
 
 const DEV = !!process.env.MYKLAS_DEV;
 const ROOT = path.join(__dirname, '..', '..');
@@ -182,6 +183,14 @@ const SYS = {
     const f = r.filePaths[0];
     return { name: path.basename(f), path: f, base64: fs.readFileSync(f).toString('base64') };
   },
+  // Pilih gambar (OPR / Minit) — pelbagai format termasuk HEIC iPhone & WEBP WhatsApp, boleh pilih beberapa sekali gus
+  pickImages: async ({ title = 'Pilih gambar', max = 4 } = {}) => {
+    const r = await dialog.showOpenDialog(win, { title, defaultPath: app.getPath('pictures'), properties: ['openFile', 'multiSelections'], filters: images.FILTERS });
+    if (r.canceled || !r.filePaths.length) return [];
+    return images.readImageFiles(r.filePaths.slice(0, Math.max(1, max)));
+  },
+  // Gambar yang diseret masuk ke tetingkap (cth. HEIC) — dinyahkod di sini
+  decodeImage: ({ name, base64 }) => images.readImageBuffer(String(name || 'gambar'), Buffer.from(base64, 'base64')),
   saveFile: async ({ defaultPath, filters, base64, text }) => {
     const r = await dialog.showSaveDialog(win, { defaultPath, filters });
     if (r.canceled || !r.filePath) return null;

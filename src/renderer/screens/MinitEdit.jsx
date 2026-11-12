@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api, sys, Btn, Card, Field, Page, Seg, useApp, useData, Loading, ErrorBox, fmtDate, fmtTime } from '../ui';
+import { api, sys, Btn, Card, Field, Page, Seg, useApp, useData, Loading, ErrorBox, fmtDate, fmtTime, PhotoSlots } from '../ui';
 import logoLight from '../assets/logo-light.svg';
 
 const ST = { h: 'Hadir', t: 'Tidak hadir (bersebab)', x: 'Tidak hadir' };
@@ -67,6 +67,10 @@ export default function MinitEdit({ params, query }) {
             <Field label="Penutup"><input className="inp" value={d.closing} onChange={(e) => setD('closing', e.target.value)} placeholder="cth. Mesyuarat bersurai pada 4:30 ptg." /></Field>
             <div className="grid g2" style={{ gap: 10 }}><Field label="Disediakan oleh"><input className="inp" value={d.preparedBy} onChange={(e) => setD('preparedBy', e.target.value)} /></Field><Field label="Disahkan oleh"><input className="inp" value={d.approvedBy} onChange={(e) => setD('approvedBy', e.target.value)} /></Field></div>
           </div></Card>
+          {/* Idea baharu (tiada dalam mockup Minit): lampiran gambar mesyuarat */}
+          <Card title={`Lampiran gambar · ${(d.photos || []).length}/6`}>
+            <PhotoSlots photos={d.photos || []} max={6} cols={3} title="Pilih gambar mesyuarat" onChange={(photos) => setM((x) => ({ ...x, data: { ...x.data, photos } }))} />
+          </Card>
         </div>
 
         <div className="paper" style={{ position: 'sticky', top: 0 }}><div className="print-area"><article className="sheet serif" style={{ width: '210mm', minHeight: '297mm', padding: '16mm 18mm', fontSize: 12, lineHeight: 1.55 }}>
@@ -93,6 +97,14 @@ export default function MinitEdit({ params, query }) {
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 24 }}>
             {[['Disediakan oleh', d.preparedBy], ['Disahkan oleh', d.approvedBy]].map(([l, v]) => <div key={l} style={{ minWidth: 200 }}>{l},<div style={{ height: 30, borderBottom: '1px dotted #141414' }} /><b>({v || '…'})</b></div>)}
           </div>
+          {(d.photos || []).length > 0 && (
+            <div style={{ marginTop: 18, breakInside: 'avoid' }}>
+              <b>LAMPIRAN: GAMBAR MESYUARAT</b>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '4mm', marginTop: 6 }}>
+                {d.photos.map((p, i) => <img key={i} src={p} alt={`Gambar mesyuarat ${i + 1}`} style={{ width: '100%', height: d.photos.length > 2 ? '55mm' : '75mm', objectFit: 'cover', borderRadius: 3, breakInside: 'avoid' }} />)}
+              </div>
+            </div>
+          )}
           <div style={{ marginTop: 18, fontFamily: 'IBM Plex Sans', fontSize: 8.5, color: '#888' }}>Dijana oleh MyKlas · © 2026 MyKlas · Ts Abd Rahman</div>
         </article></div></div>
       </div>

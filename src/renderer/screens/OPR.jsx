@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { api, sys, fileToBase64, Btn, Card, Field, Page, Seg, useApp, useData, fmtDate, todayIso } from '../ui';
+import { api, sys, fileToBase64, Btn, Card, Field, Page, Seg, useApp, useData, fmtDate, todayIso, PhotoSlots } from '../ui';
 import logoLight from '../assets/logo-light.svg';
 
 const BLANK = { title: '', date: todayIso(), place: '', organiser: '', target: '', participants: '', objective: '', activities: '', impact: '', reflection: '', photos: [], tpl: 'emas', preparedBy: '' };
@@ -10,12 +10,6 @@ export default function OPR() {
   const [id, setId] = useState(null);
   const [f, setF] = useState({ ...BLANK, preparedBy: app.profile?.nick || '' });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const addPhotos = async () => {
-    const r = await sys('openFile', { title: 'Pilih gambar aktiviti', filters: [{ name: 'Gambar', extensions: ['jpg', 'jpeg', 'png'] }] });
-    if (!r) return;
-    if (f.photos.length >= 4) return app.fail(new Error('Maksimum 4 gambar'));
-    setF({ ...f, photos: [...f.photos, `data:image/${/png$/i.test(r.name) ? 'png' : 'jpeg'};base64,${r.base64}`] });
-  };
   const save = async () => { try { const r = await api('opr.save', { id, title: f.title, data: f }); setId(r.id); list.reload(); app.toast('OPR disimpan'); } catch (e) { app.fail(e); } };
   const toDrive = async () => { try { const b64 = await sys('pdfBase64', {}); await sys('drive.uploadPdf', { base64: b64, name: `OPR ${f.title}.pdf`, folder: 'OPR' }); app.toast('OPR disimpan ke Google Drive › MyKlas › OPR'); } catch (e) { app.fail(e); } };
   const T = { emas: { hd: '#141414', fg: '#fff', ac: '#C9A227' }, klasik: { hd: '#fff', fg: '#141414', ac: '#141414' }, ringkas: { hd: '#F6EED8', fg: '#141414', ac: '#A8841A' } }[f.tpl];
@@ -33,8 +27,8 @@ export default function OPR() {
             <Field label="Aktiviti"><textarea className="inp" rows={3} value={f.activities} onChange={set('activities')} /></Field>
             <Field label="Impak / pencapaian"><textarea className="inp" rows={2} value={f.impact} onChange={set('impact')} /></Field>
             <Field label="Refleksi / penambahbaikan"><textarea className="inp" rows={2} value={f.reflection} onChange={set('reflection')} /></Field>
-            <div className="row between"><span className="lbl">Gambar ({f.photos.length}/4)</span><Btn size="sm" onClick={addPhotos}>+ Gambar</Btn></div>
-            {f.photos.length > 0 && <div className="row">{f.photos.map((p, i) => <button key={i} onClick={() => setF({ ...f, photos: f.photos.filter((_, j) => j !== i) })} style={{ border: 0, padding: 0, cursor: 'pointer' }} aria-label="Buang gambar"><img src={p} alt="" style={{ width: 64, height: 48, objectFit: 'cover', borderRadius: 4 }} /></button>)}</div>}
+            <span className="lbl">Gambar (4 keping)</span>
+            <PhotoSlots photos={f.photos} max={4} title="Pilih gambar aktiviti" onChange={(photos) => setF((x) => ({ ...x, photos }))} />
             <Field label="Disediakan oleh"><input className="inp" value={f.preparedBy} onChange={set('preparedBy')} /></Field>
           </div></Card>
           <Card title="OPR tersimpan" pad={false}>{(list.data || []).map((o) => <button key={o.id} onClick={() => { setId(o.id); setF({ ...BLANK, ...o.data }); }} className="row between" style={{ width: '100%', padding: '9px 18px', border: 0, borderTop: '1px solid var(--line-3)', background: o.id === id ? 'var(--gold-tt)' : 'transparent', cursor: 'pointer' }}><span>{o.title}</span><span style={{ fontSize: 12, color: 'var(--mut)' }}>{fmtDate(o.data.date)}</span></button>)}</Card>

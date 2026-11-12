@@ -747,7 +747,7 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
       data: {
         attendees: (members.length ? members : lastData.attendees || []).map((m) => ({ name: m.name, role: m.position || m.role || 'Ahli', status: 'h' })),
         opening: '', confirmBy: '', secondBy: '', lastBil: last ? last.bil : '', carry, items: [{ t: '', d: '', who: '', due: '', remind: true, done: false }], others: 'Tiada.',
-        preparedBy: (getS('profile', {}).nick || ''), approvedBy: '', closing: '',
+        preparedBy: (getS('profile', {}).nick || ''), approvedBy: '', closing: '', photos: [],
       },
     };
   };

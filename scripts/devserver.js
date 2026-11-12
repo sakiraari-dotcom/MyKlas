@@ -37,6 +37,14 @@ const SYS = {
   'drive.status': () => ({ configured: false, connected: false }),
   'notify.apply': () => true, 'notify.test': () => true,
   openExternal: () => true,
+  // Ujian: MYKLAS_SAMPLE_IMAGES = folder gambar yang "dipilih" oleh guru
+  pickImages: async ({ max = 4 } = {}) => {
+    const images = require('../src/main/images');
+    const dir = process.env.MYKLAS_SAMPLE_IMAGES; if (!dir) return [];
+    const files = fs.readdirSync(dir).sort().map((f) => path.join(dir, f));
+    return images.readImageFiles(files.slice(0, max));
+  },
+  decodeImage: ({ name, base64 }) => require('../src/main/images').readImageBuffer(name, Buffer.from(base64, 'base64')),
 };
 
 // MYKLAS_GOOGLE_MOCK=1 → Google Drive disambung ke pelayan Google tiruan (untuk ujian UI tanpa internet)
