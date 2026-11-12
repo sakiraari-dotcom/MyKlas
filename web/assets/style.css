@@ -260,3 +260,12 @@ table.t th { font: 600 11.5px/1.2 'IBM Plex Mono', monospace; letter-spacing: .0
 .adm-nav a { display: inline-flex; align-items: center; min-height: 48px; padding: 0 16px; color: var(--ink-2); font-size: 14px; font-weight: 600; text-decoration: none; border-bottom: 3px solid transparent; }
 .adm-nav a[aria-current="page"] { color: var(--ink); font-weight: 700; border-bottom-color: var(--gold); }
 @media (max-width: 560px) { .adm-bar, .adm-nav { padding-left: 16px; padding-right: 16px; } }
+
+/* Dasar Privasi & Terma */
+.legal { max-width: 780px; padding-top: 48px; padding-bottom: 64px; }
+.legal h1 { font-size: clamp(32px, 4.6vw, 46px); margin-bottom: 8px; }
+.legal h2 { font-size: 22px; margin: 32px 0 8px; }
+.legal p, .legal li { line-height: 1.7; }
+.legal .meta { color: var(--mut, #5E5A52); font-size: 14px; }
+.legal .en { color: var(--mut, #5E5A52); font-size: 14.5px; border-left: 3px solid var(--line, #E7E2D8); padding-left: 12px; }
+.foot-links a { margin: 0 2px; }

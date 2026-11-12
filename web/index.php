@@ -291,7 +291,7 @@ $shots = [
 <footer>
   <div class="wrap">
     <a class="brand" href="#"><img src="assets/logo-dark.svg" alt="" style="width:34px"><span>My<b>Klas</b></span></a>
-    <span><?= e(COPYRIGHT) ?> · <a href="mailto:<?= e(cfg()['admin_email']) ?>"><?= e(cfg()['admin_email']) ?></a></span>
+    <span><?= e(COPYRIGHT) ?> · <a href="privasi.php">Dasar Privasi</a> · <a href="terma.php">Terma Perkhidmatan</a> · <a href="mailto:<?= e(cfg()['admin_email']) ?>"><?= e(cfg()['admin_email']) ?></a></span>
   </div>
 </footer>
 

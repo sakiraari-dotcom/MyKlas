@@ -2,6 +2,14 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## Laman web · 12 Nov 2026 (tiada perubahan aplikasi; versi aplikasi kekal 1.1.4)
+- Halaman baharu **Dasar Privasi** (`privasi.php`) dan **Terma Perkhidmatan** (`terma.php`). Google mewajibkan kedua-duanya sebelum aplikasi boleh diterbitkan (*Publish app*) untuk sambungan Google Drive. Kandungan Dasar Privasi:
+  - data kelas kekal dalam komputer guru;
+  - Google Drive menggunakan skop `drive.file` sahaja;
+  - pernyataan *Google API Services User Data Policy / Limited Use*.
+- Pautan Dasar Privasi dan Terma ditambah di kaki semua halaman, termasuk laman utama.
+- Kedua-dua halaman boleh diindeks (`index, follow`), supaya Google boleh menyemaknya.
+
 ## 1.1.4 (belum diterbitkan) · Gambar OPR & Minit: semua format telefon
 - **Dibetulkan:** kotak "Pilih gambar aktiviti" hanya menerima JPG dan PNG, jadi gambar telefon tidak kelihatan. Kesan pada format:
   - **HEIC** (iPhone);
