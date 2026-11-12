@@ -159,7 +159,7 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
     if (!s) throw new ApiError('Murid tidak dijumpai');
     const stars = q('SELECT * FROM stars WHERE student_id=? ORDER BY date DESC, id DESC LIMIT 50').all(id);
     const pbd = q('SELECT p.*, sb.name subject FROM pbd p JOIN subjects sb ON sb.id=p.subject_id WHERE p.student_id=?').all(id);
-    const exams = q('SELECT e.name, e.date, r.score, r.percent FROM exam_results r JOIN exams e ON e.id=r.exam_id WHERE r.student_id=? ORDER BY e.date DESC').all(id);
+    const exams = q('SELECT e.name, e.kind, e.mark_type, e.date, r.score, r.percent FROM exam_results r JOIN exams e ON e.id=r.exam_id WHERE r.student_id=? ORDER BY e.date DESC').all(id);
     const history = q('SELECT s2.no, c.name class_name, c.session_year FROM students s2 JOIN classes c ON c.id=s2.class_id WHERE s2.person_id=? ORDER BY c.session_year').all(s.person_id);
     return { ...studentRow(s), starTotal: stars.reduce((a, b) => a + b.count, 0), starLog: stars, pbd, exams, history };
   };
@@ -527,30 +527,97 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
   const examRow = (e) => e && ({ ...e, answer_key: U.J(e.answer_key, []) });
   H['exams.list'] = ({ class_id } = {}) => q(`SELECT e.*, sb.name subject, c.name class_name,
       (SELECT COUNT(*) FROM exam_results r WHERE r.exam_id=e.id) results,
-      (SELECT ROUND(AVG(percent),1) FROM exam_results r WHERE r.exam_id=e.id) avg
+      (SELECT ROUND(AVG(percent),1) FROM exam_results r WHERE r.exam_id=e.id) avg,
+      (SELECT ROUND(AVG(score),1) FROM exam_results r WHERE r.exam_id=e.id) avg_score
       FROM exams e LEFT JOIN subjects sb ON sb.id=e.subject_id LEFT JOIN classes c ON c.id=e.class_id
       WHERE (? IS NULL OR e.class_id=?) ORDER BY e.date DESC, e.id DESC`).all(class_id || null, class_id || null).map(examRow);
   H['exams.get'] = ({ id }) => examRow(q('SELECT e.*, sb.name subject, c.name class_name, (SELECT COUNT(*) FROM exam_results r WHERE r.exam_id=e.id) results FROM exams e LEFT JOIN subjects sb ON sb.id=e.subject_id LEFT JOIN classes c ON c.id=e.class_id WHERE e.id=?').get(id));
-  H['exams.add'] = ({ name, kind, subject_id, class_id, date, questions = 40, options = 4 }) => {
+  // ---------- Jenis peperiksaan (ditetapkan guru): markah Peratus (%) atau TP (1–6) ----------
+  const MARK_TYPES = ['pct', 'tp'];
+  H['examTypes.list'] = () => q(`SELECT t.*, (SELECT COUNT(*) FROM exams e WHERE e.kind=t.name COLLATE NOCASE) used FROM exam_types t ORDER BY t.sort, t.id`).all();
+  const typeOf = (kind) => q('SELECT * FROM exam_types WHERE name=? COLLATE NOCASE').get(String(kind || ''));
+  H['examTypes.add'] = ({ name, mark_type = 'pct' }) => {
+    name = String(name || '').trim().slice(0, 40); if (!name) throw new ApiError('Nama jenis diperlukan');
+    if (!MARK_TYPES.includes(mark_type)) throw new ApiError('Jenis markah mesti Peratus atau TP');
+    if (typeOf(name)) throw new ApiError(`Jenis "${name}" sudah wujud`);
+    const sort = (q('SELECT MAX(sort) m FROM exam_types').get().m || 0) + 1;
+    return { id: q('INSERT INTO exam_types(name, mark_type, sort) VALUES(?,?,?)').run(name, mark_type, sort).lastInsertRowid };
+  };
+  /** Nama baharu dikemas kini pada peperiksaan sedia ada. Jenis markah hanya untuk peperiksaan BAHARU. */
+  H['examTypes.update'] = ({ id, name, mark_type }) => {
+    const t = q('SELECT * FROM exam_types WHERE id=?').get(id); if (!t) throw new ApiError('Jenis tidak dijumpai');
+    const nm = name == null ? t.name : String(name).trim().slice(0, 40);
+    if (!nm) throw new ApiError('Nama jenis diperlukan');
+    const other = typeOf(nm); if (other && other.id !== t.id) throw new ApiError(`Jenis "${nm}" sudah wujud`);
+    const mt = mark_type == null ? t.mark_type : mark_type; if (!MARK_TYPES.includes(mt)) throw new ApiError('Jenis markah mesti Peratus atau TP');
+    tx(() => {
+      q('UPDATE exam_types SET name=?, mark_type=? WHERE id=?').run(nm, mt, id);
+      if (nm !== t.name) q('UPDATE exams SET kind=? WHERE kind=? COLLATE NOCASE').run(nm, t.name);
+    });
+    return true;
+  };
+  H['examTypes.remove'] = ({ id }) => {
+    if (q('SELECT COUNT(*) c FROM exam_types').get().c <= 1) throw new ApiError('Sekurang-kurangnya satu jenis peperiksaan diperlukan');
+    q('DELETE FROM exam_types WHERE id=?').run(id); // peperiksaan sedia ada kekal dengan nama jenisnya
+    return true;
+  };
+  H['examTypes.move'] = ({ ids }) => { tx(() => (ids || []).forEach((id, i) => q('UPDATE exam_types SET sort=? WHERE id=?').run(i + 1, id))); return true; };
+
+  H['exams.add'] = ({ name, kind, subject_id, class_id, date, questions = 40, options = 4, method, mark_type }) => {
     name = String(name || '').trim(); if (!name) throw new ApiError('Nama peperiksaan diperlukan');
-    if (![20, 40, 60].includes(Number(questions))) throw new ApiError('Bilangan soalan mesti 20, 40 atau 60');
-    const id = q('INSERT INTO exams(name,kind,subject_id,class_id,date,questions,options,answer_key) VALUES(?,?,?,?,?,?,?,?)')
-      .run(name, kind || 'Ujian', subject_id || null, class_id || null, date || iso(), Number(questions), Number(options), JSON.stringify(Array(Number(questions)).fill(null))).lastInsertRowid;
+    const t = typeOf(kind);
+    const mt = mark_type || (t ? t.mark_type : 'pct');
+    if (!MARK_TYPES.includes(mt)) throw new ApiError('Jenis markah mesti Peratus atau TP');
+    // Markah TP sentiasa diisi terus — borang OMR hanya untuk markah peratus
+    const how = mt === 'tp' ? 'manual' : (method === 'manual' ? 'manual' : 'omr');
+    if (how === 'omr' && ![20, 40, 60].includes(Number(questions))) throw new ApiError('Bilangan soalan mesti 20, 40 atau 60');
+    const nq = how === 'omr' ? Number(questions) : 40;
+    const id = q('INSERT INTO exams(name,kind,subject_id,class_id,date,questions,options,answer_key,mark_type,method) VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run(name, kind || 'Ujian', subject_id || null, class_id || null, date || iso(), nq, Number(options), JSON.stringify(Array(nq).fill(null)), mt, how).lastInsertRowid;
     return { id };
+  };
+  /** Isi markah terus (peperiksaan "isi markah"): % 0–100 atau TP 1–6. value kosong = padam markah murid itu. */
+  H['exams.setMark'] = ({ exam_id, student_id, value }) => {
+    const e = H['exams.get']({ id: exam_id }); if (!e) throw new ApiError('Peperiksaan tidak dijumpai');
+    if (e.method !== 'manual') throw new ApiError('Peperiksaan ini menggunakan borang OMR');
+    if (value === '' || value == null) { q('DELETE FROM exam_results WHERE exam_id=? AND student_id=?').run(exam_id, student_id); return { cleared: true }; }
+    let v = Number(String(value).replace(',', '.'));
+    if (e.mark_type === 'tp') { if (!Number.isInteger(v) || v < 1 || v > 6) throw new ApiError('TP mesti nombor 1 hingga 6'); }
+    else { if (!Number.isFinite(v) || v < 0 || v > 100) throw new ApiError('Markah mesti antara 0 dan 100'); v = Math.round(v * 10) / 10; }
+    q(`INSERT INTO exam_results(exam_id,student_id,student_no,answers,score,percent,source,needs_review) VALUES(?,?,(SELECT no FROM students WHERE id=?),'[]',?,?,'manual',0)
+       ON CONFLICT(exam_id,student_id) DO UPDATE SET score=excluded.score, percent=excluded.percent, source='manual', needs_review=0`)
+      .run(exam_id, student_id, student_id, v, e.mark_type === 'tp' ? null : v);
+    return { value: v };
+  };
+  /** Isi banyak markah sekali gus (cth. tampal satu lajur dari Excel). */
+  H['exams.setMarks'] = ({ exam_id, items }) => {
+    const bad = [];
+    tx(() => (items || []).forEach((it) => { try { H['exams.setMark']({ exam_id, ...it }); } catch (x) { bad.push({ student_id: it.student_id, error: x.message }); } }));
+    return { saved: (items || []).length - bad.length, bad };
   };
   H['exams.setKey'] = ({ id, key }) => {
     const e = H['exams.get']({ id });
     const k = Array.from({ length: e.questions }, (_, i) => (key[i] ? String(key[i]).toUpperCase() : null));
     q('UPDATE exams SET answer_key=? WHERE id=?').run(JSON.stringify(k), id);
-    // Kira semula markah sedia ada
-    for (const r of q('SELECT * FROM exam_results WHERE exam_id=?').all(id)) {
+    // Kira semula markah sedia ada (hanya keputusan yang mempunyai jawapan A–E)
+    if (e.method === 'manual') return true;
+    for (const r of q("SELECT * FROM exam_results WHERE exam_id=? AND answers!='[]'").all(id)) {
       const g = gradeOmr(U.J(r.answers, []), k);
       q('UPDATE exam_results SET score=?, percent=? WHERE id=?').run(g.correct, g.percent, r.id);
     }
     return true;
   };
-  H['exams.update'] = ({ id, name, kind, date, subject_id, questions, options }) => {
+  H['exams.update'] = ({ id, name, kind, date, subject_id, questions, options, method, mark_type }) => {
     const e = H['exams.get']({ id }); if (!e) throw new ApiError('Peperiksaan tidak dijumpai');
+    // Jenis markah / cara markah hanya boleh ditukar sebelum ada keputusan
+    const nmt = mark_type || e.mark_type, nhow = nmt === 'tp' ? 'manual' : (method || e.method);
+    if (!MARK_TYPES.includes(nmt)) throw new ApiError('Jenis markah mesti Peratus atau TP');
+    if (nmt !== e.mark_type || nhow !== e.method) {
+      if (e.results) throw new ApiError(`Jenis markah / cara markah tidak boleh ditukar kerana sudah ada ${e.results} keputusan. Padam peperiksaan ini dan cipta yang baharu jika perlu.`);
+      q('UPDATE exams SET mark_type=?, method=? WHERE id=?').run(nmt, nhow, id);
+      e.method = nhow; e.mark_type = nmt;
+    }
+    if (e.method === 'manual') { questions = e.questions; options = e.options; }
     const nq = questions == null ? e.questions : Number(questions), no = options == null ? e.options : Number(options);
     if (![20, 40, 60].includes(nq)) throw new ApiError('Bilangan soalan mesti 20, 40 atau 60');
     if (![4, 5].includes(no)) throw new ApiError('Pilihan jawapan mesti A–D atau A–E');
@@ -682,7 +749,7 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
     const studs = H['students.list']({ class_id });
     const recs = new Map(q('SELECT * FROM targets WHERE subject_id=? AND student_id IN (SELECT id FROM students WHERE class_id=?)').all(subject_id, class_id).map((r) => [r.student_id, r]));
     const examPct = (kind) => {
-      const ex = q('SELECT id FROM exams WHERE class_id=? AND subject_id=? AND kind=? ORDER BY date DESC LIMIT 1').get(class_id, subject_id, kind);
+      const ex = q("SELECT id FROM exams WHERE class_id=? AND subject_id=? AND kind=? AND mark_type='pct' ORDER BY date DESC LIMIT 1").get(class_id, subject_id, kind);
       if (!ex) return new Map();
       return new Map(q('SELECT student_id, percent FROM exam_results WHERE exam_id=?').all(ex.id).map((r) => [r.student_id, r.percent]));
     };

@@ -299,3 +299,50 @@ test('Peperiksaan: tukar bilangan soalan sebelum ada keputusan; padam peperiksaa
   assert.strictEqual(r.removed, 1);
   assert.strictEqual((await api.call('exams.list')).length, 0);
 });
+
+test('Jenis peperiksaan & isi markah terus (% / TP)', async () => {
+  const { api } = setup();
+  await api.call('license.startTrial');
+  const types = await api.call('examTypes.list');
+  assert.deepStrictEqual(types.map((t) => t.name), ['Ujian', 'PPT', 'UASA', 'Kuiz', 'Latihan']);
+  assert.ok(types.every((t) => t.mark_type === 'pct'));
+  const { id: tid } = await api.call('examTypes.add', { name: 'Pentaksiran Lisan', mark_type: 'tp' });
+  await assert.rejects(api.call('examTypes.add', { name: 'uasa' }), /sudah wujud/);
+  const c = (await api.call('classes.add', { name: '4 Bestari' })).id;
+  const sb = (await api.call('subjects.add', { name: 'Sains' })).id;
+  const [a, b] = [(await api.call('students.add', { class_id: c, name: 'Ali' })).id, (await api.call('students.add', { class_id: c, name: 'Badrul' })).id];
+  // UASA: markah % diisi terus
+  const u = (await api.call('exams.add', { name: 'UASA 2026', kind: 'UASA', class_id: c, subject_id: sb, method: 'manual' })).id;
+  const ue = await api.call('exams.get', { id: u });
+  assert.strictEqual(ue.method, 'manual'); assert.strictEqual(ue.mark_type, 'pct');
+  await api.call('exams.setMark', { exam_id: u, student_id: a, value: '88,5' });
+  await api.call('exams.setMark', { exam_id: u, student_id: b, value: 35 });
+  await assert.rejects(api.call('exams.setMark', { exam_id: u, student_id: a, value: 120 }), /0 dan 100/);
+  const list = await api.call('exams.list');
+  assert.strictEqual(list.find((x) => x.id === u).avg, 61.8);
+  // skema tidak mengubah markah isi terus
+  await api.call('exams.setKey', { id: u, key: Array(40).fill('A') });
+  assert.strictEqual((await api.call('exams.results', { id: u })).rows[0].result.percent, 88.5);
+  // Analisis Sasaran membaca UASA %
+  const g = await api.call('targets.grid', { class_id: c, subject_id: sb });
+  assert.strictEqual(g.rows.find((r) => r.id === a).ar2, 88.5);
+  // Jenis TP: sentiasa isi terus, 1–6
+  const l = (await api.call('exams.add', { name: 'Lisan Tema 3', kind: 'Pentaksiran Lisan', class_id: c, method: 'omr' })).id;
+  const le = await api.call('exams.get', { id: l });
+  assert.strictEqual(le.mark_type, 'tp'); assert.strictEqual(le.method, 'manual');
+  await assert.rejects(api.call('exams.setMark', { exam_id: l, student_id: a, value: 7 }), /1 hingga 6/);
+  const bulk = await api.call('exams.setMarks', { exam_id: l, items: [{ student_id: a, value: 5 }, { student_id: b, value: 'x' }] });
+  assert.strictEqual(bulk.saved, 1); assert.strictEqual(bulk.bad.length, 1);
+  assert.strictEqual((await api.call('exams.list')).find((x) => x.id === l).avg_score, 5);
+  await api.call('exams.setMark', { exam_id: l, student_id: a, value: '' });
+  assert.strictEqual((await api.call('exams.get', { id: l })).results, 0);
+  // OMR tidak boleh diisi dengan setMark
+  const o = (await api.call('exams.add', { name: 'Ujian Okt', kind: 'Ujian', class_id: c })).id;
+  await assert.rejects(api.call('exams.setMark', { exam_id: o, student_id: a, value: 50 }), /borang OMR/);
+  // tukar cara markah sebelum ada keputusan; nama jenis ditukar → peperiksaan ikut
+  await api.call('exams.update', { id: o, method: 'manual' });
+  assert.strictEqual((await api.call('exams.get', { id: o })).method, 'manual');
+  await assert.rejects(api.call('exams.update', { id: u, mark_type: 'tp' }), /sudah ada 2 keputusan/);
+  await api.call('examTypes.update', { id: tid, name: 'Lisan' });
+  assert.strictEqual((await api.call('exams.get', { id: l })).kind, 'Lisan');
+});

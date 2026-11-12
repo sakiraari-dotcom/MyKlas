@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api, sys, Btn, Card, Empty, Modal, Page, useApp, useData, fmtDate, Loading } from '../ui';
-import { ExamForm } from './Peperiksaan';
+import { ExamForm, markInfo } from './Peperiksaan';
 
 const OPT = ['A', 'B', 'C', 'D', 'E'];
 
@@ -14,6 +14,12 @@ export default function PeperiksaanDetail({ params, query }) {
   const [busy, setBusy] = useState(false);
   if (!res.data) return <Loading />;
   const { exam: e, rows, unmatched, done, total } = res.data;
+  if (e.method === 'manual') return (
+    <>
+      <ManualMarks exam={e} rows={rows} onEdit={() => setEdit(true)} onChanged={() => res.reload()} />
+      {edit && <ExamForm exam={e} onClose={() => setEdit(false)} onSaved={() => res.reload()} />}
+    </>
+  );
   const keyDone = e.answer_key.filter(Boolean).length;
   const uploadPc = async () => {
     const f = await sys('openFile', { title: 'Pilih gambar borang OMR (imbasan/foto)', filters: [{ name: 'Gambar', extensions: ['jpg', 'jpeg', 'png'] }] });
@@ -58,6 +64,106 @@ export default function PeperiksaanDetail({ params, query }) {
       {tab === 'analisis' && <Analysis id={id} />}
       {edit && <ExamForm exam={e} onClose={() => setEdit(false)} onSaved={() => res.reload()} />}
       {review && <Review exam={e} item={review} students={rows.map((r) => r.student)} onClose={() => setReview(null)} onSaved={() => { res.reload(); setReview(null); }} />}
+    </Page>
+  );
+}
+
+const grade = (p) => (p >= 80 ? 'A' : p >= 65 ? 'B' : p >= 50 ? 'C' : p >= 40 ? 'D' : 'E');
+
+/**
+ * Isi markah terus — peperiksaan jenis % (cth. UASA bertulis) atau TP (1–6). Idea baharu — tiada dalam mockup.
+ * Disimpan automatik; Enter ke murid seterusnya; tampal satu lajur dari Excel untuk isi sekali gus.
+ */
+function ManualMarks({ exam: e, rows, onEdit, onChanged }) {
+  const app = useApp();
+  const tp = e.mark_type === 'tp';
+  const init = () => Object.fromEntries(rows.map((r) => [r.student.id, r.result && r.result.score != null ? String(r.result.score) : '']));
+  const [vals, setVals] = useState(init);
+  const [saved, setSaved] = useState(init);
+  const [err, setErr] = useState({});
+  const ref = React.useRef([]);
+  const put = async (sid, v) => {
+    v = String(v ?? '').trim().replace(',', '.');
+    if (v === saved[sid]) return;
+    try {
+      const r = await api('exams.setMark', { exam_id: e.id, student_id: sid, value: v });
+      const nv = r.cleared ? '' : String(r.value);
+      setVals((x) => ({ ...x, [sid]: nv })); setSaved((x) => ({ ...x, [sid]: nv })); setErr((x) => ({ ...x, [sid]: null }));
+      onChanged();
+    } catch (x) { setErr((o) => ({ ...o, [sid]: x.message })); }
+  };
+  const paste = async (ev, i) => {
+    const lines = ev.clipboardData.getData('text').split(/\r?\n/).map((s) => s.split('\t').pop().trim()).filter((s, k, a) => s !== '' || k < a.length - 1);
+    if (lines.length < 2) return;
+    ev.preventDefault();
+    const items = lines.slice(0, rows.length - i).map((v, k) => ({ student_id: rows[i + k].student.id, value: v.replace(',', '.') }));
+    const r = await api('exams.setMarks', { exam_id: e.id, items });
+    const ok = items.filter((it) => !r.bad.some((b) => b.student_id === it.student_id));
+    const upd = Object.fromEntries(ok.map((it) => [it.student_id, String(Number(it.value))]));
+    setVals((x) => ({ ...x, ...Object.fromEntries(items.map((it) => [it.student_id, it.value])), ...upd }));
+    setSaved((x) => ({ ...x, ...upd }));
+    setErr((x) => ({ ...x, ...Object.fromEntries(items.map((it) => [it.student_id, null])), ...Object.fromEntries(r.bad.map((b) => [b.student_id, b.error])) }));
+    app.toast(`${r.saved} markah ditampal${r.bad.length ? ` · ${r.bad.length} tidak sah` : ''}`);
+    onChanged();
+  };
+  const nums = rows.map((r) => saved[r.student.id]).filter((v) => v !== '').map(Number);
+  const avg = nums.length ? Math.round((nums.reduce((a, b) => a + b, 0) / nums.length) * 10) / 10 : null;
+  const exportRes = async () => {
+    const data = rows.map((r) => { const v = saved[r.student.id]; return tp ? { Bil: r.student.no, Nama: r.student.name, TP: v } : { Bil: r.student.no, Nama: r.student.name, 'Markah (%)': v, Gred: v === '' ? '' : grade(Number(v)) }; });
+    await sys('exportXlsx', { sheets: [{ name: e.name.slice(0, 30), rows: data }], defaultPath: `${e.name} ${e.class_name}.xlsx`, drive: 'Peperiksaan' });
+  };
+  const stat = (label, value, sub, small) => (
+    <div style={{ flex: '1 1 140px', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.6, textTransform: 'uppercase', color: 'var(--mut)' }}>{label}</span>
+      <span className="mono" style={{ fontSize: small ? 15 : 22, fontWeight: 700, lineHeight: 1.5 }}>{value}</span>
+      {sub && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{sub}</span>}
+    </div>
+  );
+  return (
+    <Page title={e.name} back={{ to: '/peperiksaan', label: 'Peperiksaan' }} crumb={[e.class_name, e.subject, markInfo(e), fmtDate(e.date), e.kind].filter(Boolean).join(' · ')}
+      actions={<><Btn onClick={onEdit}>Ubah</Btn><Btn icon="down" onClick={exportRes}>Eksport Excel</Btn></>}>
+      <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+        {stat('Diisi', `${nums.length} / ${rows.length}`, nums.length < rows.length ? `${rows.length - nums.length} murid belum` : 'Lengkap')}
+        {tp ? <>
+          {stat('Purata TP', avg ?? '—')}
+          {stat('Menguasai minimum', nums.length ? `${nums.filter((v) => v >= 3).length} murid` : '—', 'TP3 dan ke atas')}
+          {stat('Taburan TP', nums.length ? [1, 2, 3, 4, 5, 6].filter((t) => nums.includes(t)).map((t) => `TP${t}: ${nums.filter((v) => v === t).length}`).join('  ·  ') : '—', 'Bilangan murid bagi setiap TP', true)}
+        </> : <>
+          {stat('Purata', avg != null ? `${avg}%` : '—', avg != null ? `Gred ${grade(avg)}` : '')}
+          {stat('Tertinggi / Terendah', nums.length ? `${Math.max(...nums)} / ${Math.min(...nums)}` : '—')}
+          {stat('Lulus', nums.length ? `${Math.round((nums.filter((v) => v >= 40).length / nums.length) * 100)}%` : '—', '40% dan ke atas')}
+        </>}
+      </div>
+      <Card title={tp ? 'Isi TP murid' : 'Isi markah murid (%)'} pad={false}>
+        {!rows.length ? <Empty title="Kelas ini belum ada murid" /> : (
+          <div className="tw"><table className="t">
+            <thead><tr><th style={{ width: 56 }}>No.</th><th>Nama</th><th style={{ width: tp ? 330 : 160 }}>{tp ? 'TP' : 'Markah (%)'}</th>{!tp && <th style={{ width: 70 }}>Gred</th>}</tr></thead>
+            <tbody>{rows.map(({ student: s }, i) => {
+              const v = vals[s.id]; const bad = err[s.id];
+              return (
+                <tr key={s.id}>
+                  <td className="mono">{String(s.no).padStart(2, '0')}</td>
+                  <td><b style={{ fontWeight: 600 }}>{s.name}</b>{bad && <div role="alert" style={{ fontSize: 12, color: 'var(--danger)' }}>{bad}</div>}</td>
+                  <td>{tp ? (
+                    <div role="radiogroup" aria-label={`TP ${s.name}`} className="row" style={{ gap: 4 }}>
+                      {[1, 2, 3, 4, 5, 6].map((t) => <button key={t} type="button" role="radio" aria-checked={v === String(t)} onClick={() => put(s.id, v === String(t) ? '' : t)}
+                        style={{ width: 40, height: 36, borderRadius: 8, border: `1px solid ${v === String(t) ? 'var(--ink)' : 'var(--line)'}`, background: v === String(t) ? 'var(--ink)' : 'var(--surface)', color: v === String(t) ? '#fff' : 'var(--ink)', font: 'inherit', fontWeight: 700, cursor: 'pointer' }}>{t}</button>)}
+                    </div>
+                  ) : (
+                    <input ref={(el) => { ref.current[i] = el; }} className="inp mono" inputMode="decimal" aria-label={`Markah ${s.name}`} value={v} placeholder="—"
+                      style={{ width: 110, textAlign: 'right', borderColor: bad ? 'var(--danger)' : undefined }}
+                      onChange={(ev) => setVals({ ...vals, [s.id]: ev.target.value })}
+                      onBlur={(ev) => put(s.id, ev.target.value)}
+                      onPaste={(ev) => paste(ev, i)}
+                      onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === 'ArrowDown') { ev.preventDefault(); (ref.current[i + 1] || ev.target).focus(); } if (ev.key === 'ArrowUp') { ev.preventDefault(); (ref.current[i - 1] || ev.target).focus(); } }} />
+                  )}</td>
+                  {!tp && <td>{saved[s.id] !== '' && saved[s.id] != null ? <span className="badge">{grade(Number(saved[s.id]))}</span> : ''}</td>}
+                </tr>
+              );
+            })}</tbody></table></div>
+        )}
+      </Card>
+      <div className="note">{tp ? 'Klik nombor TP untuk menyimpan; klik sekali lagi untuk mengosongkan.' : 'Markah disimpan automatik. Tekan Enter untuk ke murid seterusnya. Ada markah dalam Excel? Salin satu lajur markah (ikut susunan nama), klik kotak murid pertama dan tampal (Ctrl+V).'}{e.kind && /^(PPT|UASA)$/i.test(e.kind) && !tp ? ` Markah ${e.kind.toUpperCase()} ini digunakan dalam Analisis Sasaran.` : ''}</div>
     </Page>
   );
 }

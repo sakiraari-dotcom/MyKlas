@@ -244,6 +244,15 @@ const MIGRATIONS = [
    ALTER TABLE dev_messages ADD COLUMN button TEXT;
    ALTER TABLE dev_messages ADD COLUMN dismissed INTEGER NOT NULL DEFAULT 0;
    ALTER TABLE dev_messages ADD COLUMN read_sent INTEGER NOT NULL DEFAULT 0;`,
+  // 4 · Jenis peperiksaan ditetapkan guru (markah % atau TP) & cara markah (imbas OMR / isi terus)
+  `CREATE TABLE exam_types (
+     id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+     mark_type TEXT NOT NULL DEFAULT 'pct', sort INTEGER NOT NULL DEFAULT 0
+   );
+   INSERT INTO exam_types(name, mark_type, sort) VALUES ('Ujian','pct',1),('PPT','pct',2),('UASA','pct',3),('Kuiz','pct',4),('Latihan','pct',5);
+   INSERT OR IGNORE INTO exam_types(name, mark_type, sort) SELECT DISTINCT kind, 'pct', 99 FROM exams;
+   ALTER TABLE exams ADD COLUMN mark_type TEXT NOT NULL DEFAULT 'pct';
+   ALTER TABLE exams ADD COLUMN method TEXT NOT NULL DEFAULT 'omr';`,
 ];
 
 function open(file) {

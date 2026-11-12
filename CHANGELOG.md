@@ -2,6 +2,33 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.1.7 · Jenis peperiksaan & isi markah terus (% / TP)
+- Butang baharu **Jenis peperiksaan** (Peperiksaan & OMR). Guru boleh menambah, menamakan semula dan memadam jenis, serta memilih **jenis markah**:
+  - **Peratus (%)**;
+  - **TP (1–6)**.
+  
+  Jenis lalai ialah Ujian, PPT, UASA, Kuiz dan Latihan. Nama baharu turut dikemas kini pada peperiksaan sedia ada.
+- **Peperiksaan baharu** mempunyai pilihan **Cara markah**:
+  - **Imbas borang OMR**, seperti sebelum ini;
+  - **Isi markah % terus**, untuk kertas bertulis atau struktur seperti **UASA**.
+  
+  Jenis TP sentiasa diisi terus.
+- **Skrin isi markah** baharu untuk peperiksaan *isi terus*:
+  - **%**: kotak markah 0–100 (perpuluhan dibenarkan, koma atau titik), dengan gred A–E.
+    - Simpanan automatik; Enter atau anak panah untuk ke murid seterusnya.
+    - **Tampal satu lajur dari Excel** (Ctrl+V) untuk mengisi sekali gus. Nilai tidak sah ditanda merah.
+  - **TP**: butang 1–6 bagi setiap murid; klik sekali lagi untuk mengosongkan.
+  - Kad ringkasan:
+    - untuk %: Diisi, Purata (+gred), Tertinggi/Terendah dan % Lulus (≥40%);
+    - untuk TP: Diisi, Purata TP, Menguasai minimum (TP3+) dan Taburan TP.
+  - Butang **Eksport Excel**.
+- Markah % bagi **PPT / UASA** terus digunakan dalam **Analisis Sasaran**, sebagai AR1 / AR2. Peperiksaan TP tidak dikira di situ.
+- Senarai peperiksaan kini memaparkan lajur **Markah** (cth. "40 soalan · OMR", "Isi % terus", "Isi TP terus"), dan purata TP dipaparkan sebagai "TP 4.3".
+- Profil murid memaparkan jenis peperiksaan, dan "TP n" bagi peperiksaan TP.
+- **Dibetulkan:** mengisi skema jawapan tidak lagi mengosongkan markah yang diisi secara manual tanpa jawapan A–E.
+- Migrasi pangkalan data 4: jadual `exam_types`, serta lajur `exams.mark_type` dan `exams.method`. Peperiksaan lama kekal sebagai OMR + %.
+- Idea baharu, tiada dalam mockup.
+
 ## 1.1.6 · Mesej jelas bila kebenaran Drive tidak ditanda
 - **Dibetulkan:** jika guru tidak menanda kotak Google Drive pada skrin kebenaran Google, MyKlas memaparkan "Perlu perhatian — Request had insufficient authentication scopes", dan sync tidak pernah berjaya. Kini:
   - semasa log masuk, MyKlas menyemak kebenaran yang benar-benar diberi. Jika Drive tiada, sambungan tidak dibuat, token dibatalkan, dan mesej BM dipaparkan meminta guru **menanda kotak Google Drive** semasa log masuk semula;

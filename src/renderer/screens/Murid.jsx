@@ -229,7 +229,7 @@ function Profile({ id, onClose, onChanged }) {
       </div>
       <div className="grid g2">
         <Card title="Bintang terkini" pad={false}>{s.starLog.slice(0, 8).map((x) => <div key={x.id} className="row between" style={{ padding: '8px 18px', borderTop: '1px solid var(--line-3)' }}><span>{x.category}</span><span style={{ color: 'var(--mut)', fontSize: 12 }}>{fmtDate(x.date)} · +{x.count}</span></div>)}{!s.starLog.length && <Empty title="Belum ada bintang" />}</Card>
-        <Card title="Keputusan peperiksaan" pad={false}>{s.exams.map((x, i) => <div key={i} className="row between" style={{ padding: '8px 18px', borderTop: '1px solid var(--line-3)' }}><span>{x.name}</span><span className="mono">{x.percent != null ? `${x.percent}%` : x.score}</span></div>)}{!s.exams.length && <Empty title="Belum ada keputusan" />}</Card>
+        <Card title="Keputusan peperiksaan" pad={false}>{s.exams.map((x, i) => <div key={i} className="row between" style={{ padding: '8px 18px', borderTop: '1px solid var(--line-3)' }}><span>{x.name} <span className="badge mute">{x.kind}</span></span><span className="mono">{x.mark_type === 'tp' ? `TP ${x.score}` : x.percent != null ? `${x.percent}%` : x.score}</span></div>)}{!s.exams.length && <Empty title="Belum ada keputusan" />}</Card>
       </div>
       {edit && <StudentForm student={s} onClose={() => setEdit(false)} onSaved={() => { reload(); onChanged(); }} />}
     </Modal>
