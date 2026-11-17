@@ -371,3 +371,27 @@ test('Kelas Saya: penerima bantuan (RMT/BAP/SPBT) — hanya guru kelas', async (
   assert.deepStrictEqual(g.aids.map((t) => t.name), ['BAP', 'SPBT (Buku Teks)']);
   assert.strictEqual(g.aids[0].count, 0);
 });
+
+test('PBD: tarikh & sejarah TP direkod automatik', async () => {
+  const { api, db } = setup();
+  await api.call('license.startTrial');
+  const c = (await api.call('classes.add', { name: '4 Bestari' })).id;
+  const sb = (await api.call('subjects.add', { name: 'Sains' })).id;
+  const a = (await api.call('students.add', { class_id: c, name: 'Ali' })).id;
+  await api.call('pbd.set', { student_id: a, subject_id: sb, tp: 2 });
+  db.prepare("UPDATE pbd_history SET at='2026-01-06 02:00:00'").run();
+  await api.call('pbd.set', { student_id: a, subject_id: sb, tp: 2 }); // TP sama — tiada rekod baharu
+  await api.call('pbd.set', { student_id: a, subject_id: sb, tp: 4 });
+  await api.call('pbd.set', { student_id: a, subject_id: sb, tp: 5, term: 'Akhir Tahun' });
+  const h = await api.call('pbd.history', { student_id: a, subject_id: sb });
+  assert.deepStrictEqual(h.map((x) => x.tp), [4, 2]);
+  const g = await api.call('pbd.grid', { class_id: c, subject_id: sb, term: 'Semasa' });
+  assert.strictEqual(g.rows[0].tp, 4); assert.strictEqual(g.rows[0].hist, 2); assert.ok(g.rows[0].given_at);
+  const ex = await api.call('pbd.exportRows', { class_id: c, subject_id: sb, term: 'Semasa' });
+  assert.deepStrictEqual(Object.keys(ex[0]), ['Bil', 'Nama', 'TP', 'Tarikh TP diberi']);
+  assert.match(ex[0]['Tarikh TP diberi'], /^\d{1,2} \w{3} \d{4}$/);
+  const p = await api.call('students.get', { id: a });
+  assert.deepStrictEqual(p.pbdHist.map((x) => x.tp), [2, 4]);
+  await api.call('pbd.set', { student_id: a, subject_id: sb, tp: null });
+  assert.strictEqual((await api.call('pbd.history', { student_id: a, subject_id: sb }))[0].tp, null);
+});

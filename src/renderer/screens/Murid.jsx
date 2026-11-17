@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api, sys, Avatar, Btn, Card, ClassPicker, Empty, Field, Icon, Modal, Page, useApp, useData, Loading, fmtDate } from '../ui';
+import { api, sys, Avatar, Btn, Card, ClassPicker, Empty, Field, Icon, Modal, Page, useApp, useData, Loading, fmtDate, localDay } from '../ui';
 
 export default function Murid({ query }) {
   const app = useApp();
@@ -231,7 +231,32 @@ function Profile({ id, onClose, onChanged }) {
         <Card title="Bintang terkini" pad={false}>{s.starLog.slice(0, 8).map((x) => <div key={x.id} className="row between" style={{ padding: '8px 18px', borderTop: '1px solid var(--line-3)' }}><span>{x.category}</span><span style={{ color: 'var(--mut)', fontSize: 12 }}>{fmtDate(x.date)} · +{x.count}</span></div>)}{!s.starLog.length && <Empty title="Belum ada bintang" />}</Card>
         <Card title="Keputusan peperiksaan" pad={false}>{s.exams.map((x, i) => <div key={i} className="row between" style={{ padding: '8px 18px', borderTop: '1px solid var(--line-3)' }}><span>{x.name} <span className="badge mute">{x.kind}</span></span><span className="mono">{x.mark_type === 'tp' ? `TP ${x.score}` : x.percent != null ? `${x.percent}%` : x.score}</span></div>)}{!s.exams.length && <Empty title="Belum ada keputusan" />}</Card>
       </div>
+      <PbdProgress s={s} />
       {edit && <StudentForm student={s} onClose={() => setEdit(false)} onSaved={() => { reload(); onChanged(); }} />}
     </Modal>
+  );
+}
+
+/** Perkembangan TP Semasa bagi setiap subjek (mockup 5d): TP lama → baharu dengan tarikh. */
+function PbdProgress({ s }) {
+  const by = new Map();
+  for (const h of s.pbdHist || []) { if (!by.has(h.subject)) by.set(h.subject, []); if (h.tp != null) by.get(h.subject).push(h); }
+  const other = (subject, term) => { const r = s.pbd.find((p) => p.subject === subject && p.term === term); return r ? `TP ${r.tp}` : 'belum diisi'; };
+  const subjects = [...new Set([...by.keys(), ...s.pbd.map((p) => p.subject)])];
+  return (
+    <Card title="Perkembangan TP Semasa" pad={false}>
+      {!subjects.length ? <Empty title="Belum ada rekod PBD" /> : subjects.map((sub) => {
+        const steps = by.get(sub) || []; const now = s.pbd.find((p) => p.subject === sub && p.term === 'Semasa');
+        return (
+          <div key={sub} className="col" style={{ gap: 6, padding: '10px 18px', borderTop: '1px solid var(--line-3)' }}>
+            <div className="row between"><b style={{ fontSize: 14 }}>{sub}</b>{now && <span className="badge dark">TP {now.tp} · {fmtDate(localDay(now.updated_at))}</span>}</div>
+            {steps.length > 0 && <div className="row" style={{ gap: 6, flexWrap: 'wrap', fontSize: 12.5, color: 'var(--ink-2)' }}>
+              {steps.map((p, i) => <span key={i} className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><span className="mono" style={{ fontWeight: 700, padding: '1px 7px', borderRadius: 6, background: 'var(--line-3)' }}>TP {p.tp}</span>{fmtDate(localDay(p.at))}{i < steps.length - 1 && <span aria-hidden="true" style={{ color: 'var(--mut-2)' }}>→</span>}</span>)}
+            </div>}
+            <span style={{ fontSize: 12, color: 'var(--mut)' }}>Pertengahan Tahun: {other(sub, 'Pertengahan Tahun')} · Akhir Tahun: {other(sub, 'Akhir Tahun')}</span>
+          </div>
+        );
+      })}
+    </Card>
   );
 }

@@ -2,6 +2,15 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.1.9 · PBD: tarikh & sejarah TP (ikut mockup 5d)
+- **Skrin PBD** mempunyai lajur baharu **Tarikh diberi**, contohnya "Diberi 2 Okt 2026" (hijau jika hari ini), atau "Belum diberi".
+  - Tarikh direkod **secara automatik** setiap kali TP diberi atau ditukar, dan tidak boleh diubah.
+  - Pautan **Lihat sejarah (n)** membuka garis masa TP murid itu bagi subjek dan penggal tersebut. Setiap perubahan ditanda TERKINI / NAIK / TURUN / AWAL / DIKOSONGKAN.
+- **Profil murid** mempunyai kad baharu **Perkembangan TP Semasa** bagi setiap subjek: TP lama → baharu dengan tarikh, TP terkini, serta TP Pertengahan dan Akhir Tahun.
+- **Eksport untuk sistem KPM** mempunyai lajur **Tarikh TP diberi** di hujung. Lajur Bil, Nama dan TP kekal di kedudukan asal.
+- Memberi TP yang sama sekali lagi tidak menambah rekod sejarah.
+- Migrasi pangkalan data 6: jadual `pbd_history`. Bagi TP sedia ada, sejarah bermula dengan tarikh kemas kini terakhirnya.
+
 ## 1.1.8 · Kelas Saya: Penerima Bantuan (ikut mockup 22b)
 - Menu dan tab baharu **Penerima Bantuan** di bawah **KELAS SAYA**, khusus untuk guru kelas (Advance).
 - **Kali pertama**: pilih jenis lazim (RMT, BAP, KWAPM, SPBT (Buku Teks), Biasiswa) atau tambah sendiri, dengan jumlah RM (pilihan).

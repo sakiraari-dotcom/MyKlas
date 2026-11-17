@@ -264,6 +264,16 @@ const MIGRATIONS = [
      received INTEGER NOT NULL DEFAULT 0,
      PRIMARY KEY (aid_id, student_id)
    );`,
+  // 6 · Sejarah TP PBD — tarikh setiap kali TP diberi/ditukar (direkod automatik). Rekod sedia ada dimulakan dengan tarikh kemas kini terakhir.
+  `CREATE TABLE pbd_history (
+     id INTEGER PRIMARY KEY,
+     student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+     subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+     term TEXT NOT NULL, tp INTEGER,
+     at TEXT NOT NULL DEFAULT (datetime('now'))
+   );
+   CREATE INDEX idx_pbd_history ON pbd_history(student_id, subject_id, term, id);
+   INSERT INTO pbd_history(student_id, subject_id, term, tp, at) SELECT student_id, subject_id, term, tp, updated_at FROM pbd;`,
 ];
 
 function open(file) {

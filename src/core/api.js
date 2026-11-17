@@ -159,9 +159,12 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
     if (!s) throw new ApiError('Murid tidak dijumpai');
     const stars = q('SELECT * FROM stars WHERE student_id=? ORDER BY date DESC, id DESC LIMIT 50').all(id);
     const pbd = q('SELECT p.*, sb.name subject FROM pbd p JOIN subjects sb ON sb.id=p.subject_id WHERE p.student_id=?').all(id);
+    // Perkembangan TP Semasa bagi setiap subjek (lama → baharu)
+    const pbdHist = q(`SELECT h.subject_id, sb.name subject, h.tp, h.at FROM pbd_history h JOIN subjects sb ON sb.id=h.subject_id
+      WHERE h.student_id=? AND h.term='Semasa' ORDER BY sb.name, h.id`).all(id);
     const exams = q('SELECT e.name, e.kind, e.mark_type, e.date, r.score, r.percent FROM exam_results r JOIN exams e ON e.id=r.exam_id WHERE r.student_id=? ORDER BY e.date DESC').all(id);
     const history = q('SELECT s2.no, c.name class_name, c.session_year FROM students s2 JOIN classes c ON c.id=s2.class_id WHERE s2.person_id=? ORDER BY c.session_year').all(s.person_id);
-    return { ...studentRow(s), starTotal: stars.reduce((a, b) => a + b.count, 0), starLog: stars, pbd, exams, history };
+    return { ...studentRow(s), starTotal: stars.reduce((a, b) => a + b.count, 0), starLog: stars, pbd, pbdHist, exams, history };
   };
   H['students.add'] = ({ class_id, name, gender, guardian_name, guardian_phone, notes }) => {
     name = String(name || '').trim(); if (!name) throw new ApiError('Nama murid diperlukan');
@@ -505,22 +508,40 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
     const studs = H['students.list']({ class_id });
     const recs = q('SELECT * FROM pbd WHERE subject_id=? AND term=? AND student_id IN (SELECT id FROM students WHERE class_id=?)').all(subject_id, term, class_id);
     const map = new Map(recs.map((r) => [r.student_id, r]));
-    const rows = studs.map((s) => ({ ...s, tp: map.get(s.id) ? map.get(s.id).tp : null, pbdNote: map.get(s.id) ? map.get(s.id).note : null }));
+    // Tarikh TP diberi & bilangan perubahan (sejarah) bagi setiap murid
+    const hs = new Map(q(`SELECT student_id, COUNT(*) n, MAX(id) last FROM pbd_history WHERE subject_id=? AND term=? AND tp IS NOT NULL
+      AND student_id IN (SELECT id FROM students WHERE class_id=?) GROUP BY student_id`).all(subject_id, term, class_id).map((h) => [h.student_id, h]));
+    const rows = studs.map((s) => {
+      const r = map.get(s.id), h = hs.get(s.id);
+      return { ...s, tp: r ? r.tp : null, pbdNote: r ? r.note : null, given_at: r ? r.updated_at : null, hist: h ? h.n : 0 };
+    });
     const dist = [1, 2, 3, 4, 5, 6].map((tp) => rows.filter((r) => r.tp === tp).length);
     const filled = rows.filter((r) => r.tp).length;
     const avg = filled ? rows.reduce((a, r) => a + (r.tp || 0), 0) / filled : null;
     return { rows, dist, filled, avg: avg && Math.round(avg * 10) / 10 };
   };
   H['pbd.set'] = ({ student_id, subject_id, tp, term = 'Semasa', note }) => {
-    if (tp == null) { q('DELETE FROM pbd WHERE student_id=? AND subject_id=? AND term=?').run(student_id, subject_id, term); return true; }
+    const cur = q('SELECT tp FROM pbd WHERE student_id=? AND subject_id=? AND term=?').get(student_id, subject_id, term);
+    if (tp == null) {
+      if (cur) { q('DELETE FROM pbd WHERE student_id=? AND subject_id=? AND term=?').run(student_id, subject_id, term); q('INSERT INTO pbd_history(student_id,subject_id,term,tp) VALUES(?,?,?,NULL)').run(student_id, subject_id, term); }
+      return true;
+    }
     if (!(tp >= 1 && tp <= 6)) throw new ApiError('TP mesti 1 hingga 6');
+    if (cur && cur.tp === tp) { if (note != null) q('UPDATE pbd SET note=? WHERE student_id=? AND subject_id=? AND term=?').run(note, student_id, subject_id, term); return true; }
+    // Tarikh direkod automatik setiap kali TP diberi / ditukar
+    q('INSERT INTO pbd_history(student_id,subject_id,term,tp) VALUES(?,?,?,?)').run(student_id, subject_id, term, tp);
     q(`INSERT INTO pbd(student_id,subject_id,tp,term,note,updated_at) VALUES(?,?,?,?,?,datetime('now'))
        ON CONFLICT(student_id,subject_id,term) DO UPDATE SET tp=excluded.tp, note=COALESCE(excluded.note,pbd.note), updated_at=excluded.updated_at`).run(student_id, subject_id, tp, term, note || null);
     return true;
   };
   H['pbd.setMany'] = ({ items }) => { tx(() => items.forEach((i) => H['pbd.set'](i))); return items.length; };
   /** Eksport mesra sistem KPM: susunan Bil, Nama, TP — untuk disalin ke sistem rasmi. */
-  H['pbd.exportRows'] = ({ class_id, subject_id, term = 'Semasa' }) => H['pbd.grid']({ class_id, subject_id, term }).rows.map((r) => ({ Bil: r.no, Nama: r.name, TP: r.tp || '' }));
+  // Lajur "Tarikh TP diberi" di hujung — Bil, Nama, TP kekal di kedudukan asal
+  const localDate = (sqlUtc) => { if (!sqlUtc) return ''; const d = new Date(String(sqlUtc).replace(' ', 'T') + 'Z'); return U.fmtDate(`${d.getFullYear()}-${U.pad2(d.getMonth() + 1)}-${U.pad2(d.getDate())}`, { short: true }); };
+  H['pbd.exportRows'] = ({ class_id, subject_id, term = 'Semasa' }) => H['pbd.grid']({ class_id, subject_id, term }).rows.map((r) => ({ Bil: r.no, Nama: r.name, TP: r.tp || '', 'Tarikh TP diberi': r.tp ? localDate(r.given_at) : '' }));
+  /** Sejarah TP seorang murid bagi satu subjek & penggal (terkini dahulu). */
+  H['pbd.history'] = ({ student_id, subject_id, term = 'Semasa' }) =>
+    q('SELECT tp, at FROM pbd_history WHERE student_id=? AND subject_id=? AND term=? ORDER BY id DESC').all(student_id, subject_id, term);
   H['pbd.studentAverage'] = ({ student_id }) => { const r = q('SELECT AVG(tp) a FROM pbd WHERE student_id=?').get(student_id); return r.a ? Math.round(r.a * 10) / 10 : null; };
 
   // ---------- Peperiksaan & OMR ----------
