@@ -253,6 +253,17 @@ const MIGRATIONS = [
    INSERT OR IGNORE INTO exam_types(name, mark_type, sort) SELECT DISTINCT kind, 'pct', 99 FROM exams;
    ALTER TABLE exams ADD COLUMN mark_type TEXT NOT NULL DEFAULT 'pct';
    ALTER TABLE exams ADD COLUMN method TEXT NOT NULL DEFAULT 'omr';`,
+  // 5 · Kelas Saya: penerima bantuan (RMT, BAP, KWAPM, SPBT …) — jenis ditetapkan guru kelas
+  `CREATE TABLE aids (
+     id INTEGER PRIMARY KEY, class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+     name TEXT NOT NULL, amount REAL NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0
+   );
+   CREATE TABLE aid_recipients (
+     aid_id INTEGER NOT NULL REFERENCES aids(id) ON DELETE CASCADE,
+     student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+     received INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY (aid_id, student_id)
+   );`,
 ];
 
 function open(file) {

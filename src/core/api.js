@@ -836,6 +836,51 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
   // ---------- Kelas Saya: yuran & resit ----------
   const myClassId = () => { const r = q("SELECT class_id FROM roles WHERE name='Guru Kelas' AND session_year=? AND class_id IS NOT NULL").get(sessionYear()); return r ? r.class_id : null; };
   const requireMyClass = (class_id) => { need('kelasSaya'); const mc = myClassId(); if (!mc || mc !== class_id) throw new ApiError('Hanya guru kelas boleh mengurus kelas ini', 'gk'); };
+  // ---------- Kelas Saya: penerima bantuan ----------
+  H['aid.grid'] = ({ class_id }) => {
+    requireMyClass(class_id);
+    const aids = q('SELECT * FROM aids WHERE class_id=? ORDER BY sort, id').all(class_id);
+    const studs = H['students.list']({ class_id });
+    const rec = q('SELECT r.* FROM aid_recipients r JOIN aids a ON a.id=r.aid_id WHERE a.class_id=?').all(class_id);
+    const by = new Map(rec.map((r) => [`${r.student_id}:${r.aid_id}`, r]));
+    const rows = studs.map((s) => ({ ...s, cells: aids.map((a) => { const r = by.get(`${s.id}:${a.id}`); return { aid_id: a.id, on: !!r, received: !!(r && r.received) }; }) }));
+    const sum = aids.map((a, i) => { const n = rows.filter((r) => r.cells[i].on).length; return { ...a, count: n, received: rows.filter((r) => r.cells[i].received).length, total: Math.round(n * a.amount * 100) / 100 }; });
+    return { aids: sum, rows, any: rows.filter((r) => r.cells.some((c) => c.on)).length };
+  };
+  H['aid.save'] = ({ class_id, aids }) => {
+    requireMyClass(class_id);
+    tx(() => {
+      const keep = new Set();
+      (aids || []).forEach((a, i) => {
+        const name = String(a.name || '').trim().slice(0, 40); if (!name) return;
+        const amt = Math.max(0, Math.round(Number(a.amount || 0) * 100) / 100);
+        if (a.id) { q('UPDATE aids SET name=?, amount=?, sort=? WHERE id=? AND class_id=?').run(name, amt, i, a.id, class_id); keep.add(a.id); }
+        else keep.add(q('INSERT INTO aids(class_id,name,amount,sort) VALUES(?,?,?,?)').run(class_id, name, amt, i).lastInsertRowid);
+      });
+      for (const a of q('SELECT id FROM aids WHERE class_id=?').all(class_id)) if (!keep.has(a.id)) q('DELETE FROM aids WHERE id=?').run(a.id);
+    });
+    return H['aid.grid']({ class_id });
+  };
+  const aidOf = (class_id, aid_id) => { const a = q('SELECT * FROM aids WHERE id=? AND class_id=?').get(aid_id, class_id); if (!a) throw new ApiError('Jenis bantuan tidak dijumpai'); return a; };
+  /** Tanda / buang penerima. received = sudah terima (cth. wang BAP diserahkan, buku SPBT diambil). */
+  H['aid.set'] = ({ class_id, aid_id, student_id, on, received }) => {
+    requireMyClass(class_id); aidOf(class_id, aid_id);
+    if (!q('SELECT 1 FROM students WHERE id=? AND class_id=?').get(student_id, class_id)) throw new ApiError('Murid bukan dalam kelas ini');
+    if (on === false) { q('DELETE FROM aid_recipients WHERE aid_id=? AND student_id=?').run(aid_id, student_id); return true; }
+    q(`INSERT INTO aid_recipients(aid_id, student_id, received) VALUES(?,?,?)
+       ON CONFLICT(aid_id, student_id) DO UPDATE SET received=COALESCE(?, received)`).run(aid_id, student_id, received ? 1 : 0, received == null ? null : (received ? 1 : 0));
+    return true;
+  };
+  /** Tanda semua murid aktif (cth. SPBT — semua murid menerima buku teks) atau kosongkan. */
+  H['aid.setAll'] = ({ class_id, aid_id, on }) => {
+    requireMyClass(class_id); aidOf(class_id, aid_id);
+    tx(() => {
+      if (!on) q('DELETE FROM aid_recipients WHERE aid_id=?').run(aid_id);
+      else for (const s of H['students.list']({ class_id })) q('INSERT OR IGNORE INTO aid_recipients(aid_id, student_id) VALUES(?,?)').run(aid_id, s.id);
+    });
+    return true;
+  };
+
   H['fees.list'] = ({ class_id }) => { requireMyClass(class_id); return q('SELECT * FROM fees WHERE class_id=? ORDER BY sort, id').all(class_id); };
   H['fees.save'] = ({ class_id, fees }) => {
     requireMyClass(class_id);

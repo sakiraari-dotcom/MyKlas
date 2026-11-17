@@ -155,6 +155,7 @@ function Sidebar({ path }) {
         <NavItem to="/kelas-saya?tab=murid" icon="users" label={t('Murid & Pemulihan')} path={path} feature="kelasSaya" />
         <NavItem to="/kelas-saya?tab=yuran" icon="coin" label={t('Kutipan Yuran')} path={path} feature="kelasSaya" />
         <NavItem to="/kelas-saya?tab=resit" icon="doc" label={t('Resit Yuran')} path={path} feature="kelasSaya" />
+        <NavItem to="/kelas-saya?tab=bantuan" icon="star" label={t('Penerima Bantuan')} path={path} feature="kelasSaya" />
       </>}
       {(duties.length > 0 || !can.tugasSaya) && <span className="navsec gold">{t('Tugas Saya')} · {duties.length}</span>}
       {duties.map((r) => <NavItem key={r.id} to={`/tugas/${r.id}`} icon={r.cat === 'tugas' ? 'clip' : 'group'} label={r.name} sub={r.post || ''} path={path} feature="tugasSaya" />)}

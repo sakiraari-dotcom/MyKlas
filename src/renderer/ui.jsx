@@ -51,7 +51,9 @@ export function useData(fn, deps = []) {
     catch (error) { if (my === seq.current) set({ data: null, error, loading: false }); }
   }, deps); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load]);
-  return { ...state, reload: load };
+  // patch: kemas kini data tempatan serta-merta (cth. kotak tanda), sebelum dimuat semula daripada pangkalan data
+  const patch = useCallback((f) => set((s) => (s.data ? { ...s, data: f(s.data) } : s)), []);
+  return { ...state, reload: load, patch };
 }
 
 // ---------- Komponen asas ----------

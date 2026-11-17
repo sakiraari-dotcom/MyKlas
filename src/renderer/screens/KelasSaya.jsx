@@ -7,7 +7,7 @@ export default function KelasSaya({ query }) {
   const tab = query.tab || 'murid';
   const mc = app.myClass;
   if (!mc) return <Page title="Kelas Saya"><Card><Empty title='Menu "Kelas Saya" hanya untuk guru kelas' action={<a className="btn primary" href="#/profil">Buka Profil &amp; Tugasan</a>}>Tambah tugasan "Guru Kelas" dalam Profil &amp; Tugasan — menu akan muncul serta-merta.</Empty></Card></Page>;
-  const tabs = [['murid', 'Murid & Pemulihan'], ['yuran', 'Kutipan Yuran'], ['tetapan', 'Tetapan Yuran'], ['resit', 'Resit']];
+  const tabs = [['murid', 'Murid & Pemulihan'], ['yuran', 'Kutipan Yuran'], ['tetapan', 'Tetapan Yuran'], ['resit', 'Resit'], ['bantuan', 'Penerima Bantuan']];
   return (
     <Page title={`${mc.name} · Sesi ${mc.session_year}`} crumb="KELAS SAYA · GURU KELAS"
       tabs={<div className="tabs no-print">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => (window.location.hash = `/kelas-saya?tab=${k}`)}>{l}</button>)}</div>}>
@@ -15,6 +15,7 @@ export default function KelasSaya({ query }) {
       {tab === 'yuran' && <Fees cid={mc.id} />}
       {tab === 'tetapan' && <FeeSettings cid={mc.id} />}
       {tab === 'resit' && <Receipts cid={mc.id} query={query} />}
+      {tab === 'bantuan' && <Aid cid={mc.id} cname={mc.name} year={mc.session_year} />}
     </Page>
   );
 }
@@ -179,5 +180,142 @@ function Receipts({ cid, query }) {
           </article>))}</div></div>
       </div>}
     </div>
+  );
+}
+
+// ---------- Penerima Bantuan (idea baharu — tiada dalam mockup) ----------
+const AID_COMMON = ['RMT', 'BAP', 'KWAPM', 'SPBT (Buku Teks)', 'Biasiswa'];
+
+function Aid({ cid, cname, year }) {
+  const app = useApp();
+  const g = useData(() => api('aid.grid', { class_id: cid }), [cid]);
+  const [edit, setEdit] = useState(false);
+  const [view, setView] = useState('');       // '' = semua; id jenis = tapis penerima jenis itu
+  const [printId, setPrintId] = useState(null);
+  const run = async (fn) => { try { await fn(); g.reload(); } catch (e) { app.fail(e); } };
+  // Kotak tanda berubah serta-merta; pangkalan data dikemas kini di belakang
+  const tick = (aid_id, student_id, change) => {
+    g.patch((d) => ({ ...d, rows: d.rows.map((r) => (r.id !== student_id ? r : { ...r, cells: r.cells.map((c) => (c.aid_id === aid_id ? { ...c, ...change, received: change.on === false ? false : (change.received ?? c.received) } : c)) })) }));
+    run(() => api('aid.set', { class_id: cid, aid_id, student_id, ...change }));
+  };
+  if (!g.data) return <Loading />;
+  const d = g.data;
+  if (!d.aids.length || edit) return <AidTypes cid={cid} aids={d.aids} onClose={d.aids.length ? () => setEdit(false) : null} onSaved={() => { setEdit(false); g.reload(); }} />;
+  const fAid = view ? d.aids.find((a) => a.id === Number(view)) : null;
+  const fi = fAid ? d.aids.indexOf(fAid) : -1;
+  const rows = fAid ? d.rows.filter((r) => r.cells[fi].on) : d.rows;
+  const exp = () => sys('exportXlsx', {
+    sheets: [{ name: 'Penerima bantuan', rows: d.rows.map((r) => ({ Bil: r.no, Nama: r.name, ...Object.fromEntries(d.aids.map((a, i) => [a.name, r.cells[i].on ? (r.cells[i].received ? 'Ya (diterima)' : 'Ya') : ''])) })) },
+      ...d.aids.map((a, i) => ({ name: a.name.slice(0, 30), rows: d.rows.filter((r) => r.cells[i].on).map((r, k) => ({ Bil: k + 1, 'No. kelas': r.no, Nama: r.name, Penjaga: r.guardian_name || '', Telefon: r.guardian_phone || '', Diterima: r.cells[i].received ? 'Ya' : '' })) }))],
+    defaultPath: `Penerima Bantuan ${cname} ${year}.xlsx`,
+  });
+  const pAid = printId ? d.aids.find((a) => a.id === printId) : null;
+  const pi = pAid ? d.aids.indexOf(pAid) : -1;
+  return <>
+    <div className="row no-print" style={{ gap: 12, flexWrap: 'wrap' }}>
+      {d.aids.map((a) => (
+        <button key={a.id} type="button" onClick={() => setView(view === String(a.id) ? '' : String(a.id))}
+          style={{ flex: '1 1 150px', textAlign: 'left', background: view === String(a.id) ? 'var(--gold-tt)' : 'var(--surface)', border: `1px solid ${view === String(a.id) ? 'var(--ink)' : 'var(--line)'}`, borderRadius: 12, padding: '12px 14px', font: 'inherit', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.6, textTransform: 'uppercase', color: 'var(--mut)' }}>{a.name}</span>
+          <span className="mono" style={{ fontSize: 22, fontWeight: 700 }}>{a.count}<span style={{ fontSize: 13, color: 'var(--mut)' }}> / {d.rows.length}</span></span>
+          <span style={{ fontSize: 12, color: 'var(--mut)' }}>{a.amount > 0 ? `${rm(a.total)} · ` : ''}{a.received ? `${a.received} sudah terima` : 'murid penerima'}</span>
+        </button>
+      ))}
+    </div>
+    <Card className="no-print" title={fAid ? `Penerima ${fAid.name} · ${rows.length} murid` : `Penerima bantuan · ${d.any} daripada ${d.rows.length} murid menerima sekurang-kurangnya satu bantuan`} pad={false}
+      actions={<>
+        {fAid && <Btn size="sm" onClick={() => setView('')}>Tunjuk semua murid</Btn>}
+        <Btn size="sm" onClick={() => setEdit(true)}>Jenis bantuan</Btn>
+        <Btn size="sm" icon="down" onClick={exp}>Eksport Excel</Btn>
+        <select className="inp" aria-label="Cetak senarai penerima" value="" onChange={(e) => e.target.value && setPrintId(Number(e.target.value))} style={{ minHeight: 32, width: 'auto', fontSize: 13 }}>
+          <option value="">Cetak senarai…</option>{d.aids.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.count})</option>)}
+        </select>
+      </>}>
+      {!d.rows.length ? <Empty title="Kelas ini belum ada murid" /> : (
+        <div className="tw"><table className="t">
+          <thead><tr><th style={{ width: 56 }}>No.</th><th>Nama</th>
+            {(fAid ? [fAid] : d.aids).map((a) => {
+              const i = d.aids.indexOf(a); const all = d.rows.length > 0 && d.rows.every((r) => r.cells[i].on);
+              return <th key={a.id} style={{ textAlign: 'center' }}>{a.name}{a.amount > 0 && <><br /><span className="mono" style={{ textTransform: 'none' }}>{rm(a.amount)}</span></>}
+                <br /><button type="button" className="linkish" onClick={() => { if (!all || confirm(`Kosongkan semua penerima ${a.name}?`)) run(() => api('aid.setAll', { class_id: cid, aid_id: a.id, on: !all })); }} style={{ border: 0, background: 'transparent', padding: 0, color: 'var(--link)', fontSize: 11, textDecoration: 'underline', cursor: 'pointer', textTransform: 'none', letterSpacing: 0 }}>{all ? 'Kosongkan' : 'Tanda semua'}</button></th>;
+            })}
+            {fAid && <th style={{ textAlign: 'center' }}>Sudah terima</th>}
+          </tr></thead>
+          <tbody>{rows.map((r) => (
+            <tr key={r.id}>
+              <td className="mono">{String(r.no).padStart(2, '0')}</td>
+              <td><b style={{ fontWeight: 600 }}>{r.name}</b>{r.remedial && <span className="badge dark" style={{ marginLeft: 6 }}>PEMULIHAN</span>}</td>
+              {(fAid ? [fAid] : d.aids).map((a) => { const i = d.aids.indexOf(a); const c = r.cells[i]; return (
+                <td key={a.id} style={{ textAlign: 'center' }}>
+                  <input type="checkbox" aria-label={`${a.name} ${r.name}`} checked={c.on} onChange={(e) => tick(a.id, r.id, { on: e.target.checked })} style={{ width: 18, height: 18, accentColor: 'var(--ink)' }} />
+                  {!fAid && c.received && <span title="Sudah terima" style={{ marginLeft: 4, color: 'var(--ok)', fontWeight: 700 }}>✓</span>}
+                </td>); })}
+              {fAid && <td style={{ textAlign: 'center' }}><input type="checkbox" aria-label={`Sudah terima ${fAid.name} ${r.name}`} checked={r.cells[fi].received} onChange={(e) => tick(fAid.id, r.id, { on: true, received: e.target.checked })} style={{ width: 18, height: 18, accentColor: 'var(--ok)' }} /></td>}
+            </tr>))}
+          </tbody></table></div>
+      )}
+    </Card>
+    <div className="note no-print">Klik kad bantuan di atas untuk melihat penerima jenis itu sahaja dan menanda <b>Sudah terima</b> (cth. wang BAP diserahkan, buku SPBT diambil). Senarai boleh dicetak dengan ruang tandatangan penjaga untuk diserahkan kepada pihak sekolah.</div>
+    {pAid && (
+      <Modal title={`Cetak senarai penerima ${pAid.name}`} sub={`${pAid.count} murid · ${cname}`} onClose={() => setPrintId(null)}
+        footer={<><Btn onClick={() => setPrintId(null)}>Tutup</Btn><Btn onClick={() => sys('pdf', { defaultPath: `Penerima ${pAid.name} ${cname}.pdf`, drive: 'Kad & Slip' })}>Simpan PDF</Btn><Btn kind="primary" icon="print" onClick={() => sys('print')}>Cetak</Btn></>}>
+        <div className="paper" style={{ maxHeight: 460, overflow: 'auto' }}>
+          <div className="print-area"><div className="sheet" style={{ width: '210mm', minHeight: '297mm', padding: '16mm 16mm', boxSizing: 'border-box', background: '#fff', color: '#141414', fontSize: '10.5pt' }}>
+            <div style={{ textAlign: 'center', marginBottom: '6mm' }}>
+              <b style={{ fontSize: '12pt' }}>{(app.school || '[NAMA SEKOLAH]').toUpperCase()}</b>
+              <div style={{ fontWeight: 700, marginTop: 4 }}>SENARAI PENERIMA {pAid.name.toUpperCase()} · {cname.toUpperCase()} · SESI {year}</div>
+            </div>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead><tr>{['Bil.', 'Nama Murid', 'Nama Penjaga', 'No. Telefon', pAid.amount > 0 ? 'Jumlah (RM)' : null, 'Tandatangan'].filter(Boolean).map((h) => <th key={h} style={{ border: '1px solid #141414', padding: '5px 6px', textAlign: 'left', fontSize: '9.5pt' }}>{h}</th>)}</tr></thead>
+              <tbody>{d.rows.filter((r) => r.cells[pi].on).map((r, k) => (
+                <tr key={r.id} style={{ breakInside: 'avoid' }}>
+                  <td style={{ border: '1px solid #141414', padding: '7px 6px', width: '9mm' }}>{k + 1}</td>
+                  <td style={{ border: '1px solid #141414', padding: '7px 6px' }}>{r.name}</td>
+                  <td style={{ border: '1px solid #141414', padding: '7px 6px' }}>{r.guardian_name || ''}</td>
+                  <td style={{ border: '1px solid #141414', padding: '7px 6px', width: '28mm' }}>{r.guardian_phone || ''}</td>
+                  {pAid.amount > 0 && <td style={{ border: '1px solid #141414', padding: '7px 6px', width: '22mm', textAlign: 'right' }}>{Number(pAid.amount).toFixed(2)}</td>}
+                  <td style={{ border: '1px solid #141414', padding: '7px 6px', width: '32mm' }} />
+                </tr>))}
+                {pAid.amount > 0 && <tr><td colSpan={4} style={{ border: '1px solid #141414', padding: '6px', textAlign: 'right', fontWeight: 700 }}>JUMLAH ({pAid.count} murid)</td><td style={{ border: '1px solid #141414', padding: '6px', textAlign: 'right', fontWeight: 700 }}>{Number(pAid.total).toFixed(2)}</td><td style={{ border: '1px solid #141414' }} /></tr>}
+              </tbody>
+            </table>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '16mm', fontSize: '10pt' }}>
+              <div>Disediakan oleh,<br /><br /><br />……………………………………<br />Guru Kelas {cname}</div>
+              <div>Disahkan oleh,<br /><br /><br />……………………………………<br />Penyelaras / Guru Besar</div>
+            </div>
+          </div></div>
+        </div>
+      </Modal>
+    )}
+  </>;
+}
+
+function AidTypes({ cid, aids, onClose, onSaved }) {
+  const app = useApp();
+  const [rows, setRows] = useState(aids.length ? aids.map((a) => ({ id: a.id, name: a.name, amount: a.amount, count: a.count })) : []);
+  const has = (n) => rows.some((r) => r.name.toLowerCase() === n.toLowerCase());
+  const save = async () => { try { await api('aid.save', { class_id: cid, aids: rows }); app.toast('Jenis bantuan disimpan'); onSaved(); } catch (e) { app.fail(e); } };
+  const remove = (i) => { const r = rows[i]; if (r.count && !confirm(`Buang "${r.name}"? ${r.count} rekod penerima turut dipadam.`)) return; setRows(rows.filter((_, j) => j !== i)); };
+  return (
+    <Card title="Jenis bantuan kelas ini" actions={<>{onClose && <Btn size="sm" onClick={onClose}>Batal</Btn>}<Btn size="sm" kind="primary" disabled={!rows.some((r) => r.name.trim())} onClick={save}>Simpan</Btn></>}>
+      <div className="col" style={{ gap: 10, maxWidth: 620 }}>
+        {!aids.length && <div className="note">Rekod murid yang menerima bantuan seperti <b>RMT</b>, <b>BAP</b>, <b>KWAPM</b> atau <b>SPBT</b>. Pilih jenis lazim di bawah atau tambah sendiri. Jumlah RM adalah pilihan — diisi jika mahu jumlah dikira dalam senarai cetakan.</div>}
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <span className="lbl" style={{ alignSelf: 'center' }}>Jenis lazim:</span>
+          {AID_COMMON.map((n) => <button key={n} type="button" className={`chip ${has(n) ? 'on' : ''}`} disabled={has(n)} onClick={() => setRows([...rows, { name: n, amount: 0 }])}>{has(n) ? '✓ ' : '+ '}{n}</button>)}
+        </div>
+        {rows.map((r, i) => (
+          <div key={r.id || `n${i}`} className="row" style={{ flexWrap: 'nowrap', gap: 8 }}>
+            <input className="inp" aria-label="Nama bantuan" value={r.name} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} style={{ flex: 2 }} />
+            <label className="row" style={{ flex: 1, gap: 0, border: '1px solid var(--input)', borderRadius: 8, overflow: 'hidden', flexWrap: 'nowrap' }}>
+              <span style={{ padding: '0 10px', fontWeight: 700, background: 'var(--line-3)', alignSelf: 'stretch', display: 'flex', alignItems: 'center' }}>RM</span>
+              <input type="number" min="0" step="0.01" className="mono" aria-label={`Jumlah ${r.name}`} value={r.amount || ''} placeholder="pilihan" onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} style={{ flex: 1, minWidth: 0, border: 0, minHeight: 38, padding: '0 10px', outline: 'none', background: 'transparent', color: 'var(--ink)' }} />
+            </label>
+            <Btn size="sm" aria-label={`Buang ${r.name}`} onClick={() => remove(i)}>×</Btn>
+          </div>
+        ))}
+        <Btn icon="plus" onClick={() => setRows([...rows, { name: '', amount: 0 }])} style={{ alignSelf: 'flex-start' }}>Tambah jenis lain</Btn>
+      </div>
+    </Card>
   );
 }

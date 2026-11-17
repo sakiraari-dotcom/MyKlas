@@ -346,3 +346,28 @@ test('Jenis peperiksaan & isi markah terus (% / TP)', async () => {
   await api.call('examTypes.update', { id: tid, name: 'Lisan' });
   assert.strictEqual((await api.call('exams.get', { id: l })).kind, 'Lisan');
 });
+
+test('Kelas Saya: penerima bantuan (RMT/BAP/SPBT) — hanya guru kelas', async () => {
+  const { api } = setup();
+  await api.call('license.startTrial');
+  const c = (await api.call('classes.add', { name: '4 Bestari' })).id;
+  const other = (await api.call('classes.add', { name: '5 Cemerlang' })).id;
+  const [a, b, x] = [(await api.call('students.add', { class_id: c, name: 'Ali' })).id, (await api.call('students.add', { class_id: c, name: 'Badrul' })).id, (await api.call('students.add', { class_id: other, name: 'Chong' })).id];
+  await assert.rejects(api.call('aid.grid', { class_id: c }), /guru kelas/);
+  await api.call('roles.add', { cat: 'tugas', name: 'Guru Kelas', class_id: c });
+  let g = await api.call('aid.save', { class_id: c, aids: [{ name: 'RMT' }, { name: 'BAP', amount: 150 }, { name: 'SPBT (Buku Teks)' }] });
+  const [rmt, bap, spbt] = g.aids;
+  await api.call('aid.set', { class_id: c, aid_id: bap.id, student_id: a, on: true });
+  await api.call('aid.set', { class_id: c, aid_id: bap.id, student_id: a, received: true });
+  await api.call('aid.set', { class_id: c, aid_id: rmt.id, student_id: b, on: true });
+  await api.call('aid.setAll', { class_id: c, aid_id: spbt.id, on: true });
+  await assert.rejects(api.call('aid.set', { class_id: c, aid_id: rmt.id, student_id: x, on: true }), /bukan dalam kelas/);
+  g = await api.call('aid.grid', { class_id: c });
+  assert.deepStrictEqual(g.aids.map((t) => [t.name, t.count, t.received, t.total]), [['RMT', 1, 0, 0], ['BAP', 1, 1, 150], ['SPBT (Buku Teks)', 2, 0, 0]]);
+  assert.strictEqual(g.any, 2);
+  await api.call('aid.set', { class_id: c, aid_id: bap.id, student_id: a, on: false });
+  // buang jenis → rekod penerima dipadam
+  g = await api.call('aid.save', { class_id: c, aids: g.aids.filter((t) => t.name !== 'RMT') });
+  assert.deepStrictEqual(g.aids.map((t) => t.name), ['BAP', 'SPBT (Buku Teks)']);
+  assert.strictEqual(g.aids[0].count, 0);
+});

@@ -2,6 +2,22 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.1.8 · Kelas Saya: Penerima Bantuan (ikut mockup 22b)
+- Menu dan tab baharu **Penerima Bantuan** di bawah **KELAS SAYA**, khusus untuk guru kelas (Advance).
+- **Kali pertama**: pilih jenis lazim (RMT, BAP, KWAPM, SPBT (Buku Teks), Biasiswa) atau tambah sendiri, dengan jumlah RM (pilihan).
+- **Kad ringkasan** bagi setiap bantuan: bilangan penerima, jumlah RM dan bilangan yang sudah terima.
+- **Jadual penerima**: kotak tanda bagi setiap murid × bantuan, dengan perubahan serta-merta.
+  - **Tanda semua / Kosongkan** setiap lajur.
+  - Label PEMULIHAN dipaparkan bersama nama.
+- **Klik kad** untuk menapis penerima satu bantuan dan menanda **Sudah terima**.
+- **Cetak senarai** atau **Simpan PDF** (A4) mengandungi:
+  - nama sekolah;
+  - Bil., nama murid, penjaga, telefon, jumlah RM dan ruang **tandatangan**, serta jumlah keseluruhan;
+  - ruang "Disediakan oleh Guru Kelas" dan "Disahkan oleh Penyelaras / Guru Besar".
+- **Eksport Excel**: satu helaian ringkasan, dan satu helaian bagi setiap jenis bantuan.
+- Migrasi pangkalan data 5: jadual `aids` dan `aid_recipients`.
+- Mockup baharu "22b · Kelas Saya — Penerima Bantuan" ditambah ke kanvas mockup (idea baharu, dipersetujui pengguna).
+
 ## 1.1.7 · Jenis peperiksaan & isi markah terus (% / TP)
 - Butang baharu **Jenis peperiksaan** (Peperiksaan & OMR). Guru boleh menambah, menamakan semula dan memadam jenis, serta memilih **jenis markah**:
   - **Peratus (%)**;
