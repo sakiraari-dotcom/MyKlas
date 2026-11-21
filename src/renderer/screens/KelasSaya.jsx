@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, sys, Btn, Card, Empty, Field, Modal, Page, Stat, useApp, useData, rm, Loading } from '../ui';
 import logoLight from '../assets/logo-light.svg';
 
@@ -144,41 +144,132 @@ function FeeSettings({ cid }) {
   );
 }
 
+// ---------- Resit (A4 potret padat — mockup 22c) ----------
+const MM = 96 / 25.4;               // piksel bagi 1 mm
+const SHEET_H = 296, SHEET_PAD = 8; // helaian A4 (mm) & jidar atas/bawah
+const PAGE_CAP = SHEET_H - SHEET_PAD * 2 - 2;
+const COPY_LABEL = { murid: 'SALINAN MURID', guru: 'SALINAN SIMPANAN GURU' };
+const START_AT = [0, 1 / 3, 1 / 2]; // Mula cetak pada: atas / 1/3 / separuh helaian
+
+/** Satu resit — ketinggian ikut kandungan; tandatangan terus di bawah jadual; garis gunting di hujung. */
+function ReceiptBlock({ r, copy }) {
+  const cell = { border: '1px solid #141414', padding: '1.5px 6px' };
+  return (
+    <article className="serif" style={{ position: 'relative', breakInside: 'avoid', pageBreakInside: 'avoid', paddingTop: '2mm', display: 'flex', flexDirection: 'column', gap: '1.4mm', fontSize: '9pt', lineHeight: 1.3, color: '#141414' }}>
+      {r.void ? <div aria-hidden="true" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 56, fontWeight: 700, color: 'rgba(180,67,47,.22)', transform: 'rotate(-12deg)', fontFamily: 'IBM Plex Sans', pointerEvents: 'none' }}>BATAL</div> : null}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1.5px solid #141414', paddingBottom: '1mm' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><img src={logoLight} alt="" style={{ width: 26 }} /><div><b style={{ fontSize: '11.5pt' }}>{(r.school || '[NAMA SEKOLAH]').toUpperCase()}</b><div style={{ fontFamily: 'IBM Plex Sans', fontSize: '7.5pt', letterSpacing: 0.5, color: '#4A463F' }}>{COPY_LABEL[copy]}</div></div></div>
+        <div style={{ textAlign: 'right' }}><b style={{ fontFamily: 'IBM Plex Sans', letterSpacing: 1, fontSize: '10.5pt' }}>RESIT RASMI</b><div className="mono" style={{ color: '#7A6118', fontWeight: 600, fontSize: '9pt' }}>No. {r.no}</div></div>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '30mm 1fr 15mm 36mm', gap: '0.5mm 6px' }}><span>Diterima daripada</span><b>: {r.name}</b><span>Tarikh</span><span>: {r.dateText}</span><span>Kelas / No.</span><span>: {r.class_name} / {String(r.student_no).padStart(2, '0')}</span><span>Kaedah</span><span>: {r.method}</span></div>
+      <table style={{ width: '100%', borderCollapse: 'collapse' }}><thead><tr><th style={{ ...cell, textAlign: 'left', width: '9mm' }}>Bil.</th><th style={{ ...cell, textAlign: 'left' }}>Butiran</th><th style={{ ...cell, textAlign: 'right', width: '24mm' }}>RM</th></tr></thead>
+        <tbody>{r.lines.map((l, i) => <tr key={i}><td style={cell}>{i + 1}</td><td style={cell}>{l.name}</td><td className="mono" style={{ ...cell, textAlign: 'right' }}>{Number(l.amount).toFixed(2)}</td></tr>)}
+          <tr><td colSpan={2} style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>JUMLAH</td><td className="mono" style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{Number(r.total).toFixed(2)}</td></tr></tbody></table>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '6mm' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1mm' }}>
+          <em>Ringgit Malaysia: {r.words} sahaja</em>
+          {r.void ? <span style={{ color: '#B4432F' }}>Dibatalkan: {r.void_reason}</span> : null}
+          <span style={{ fontFamily: 'IBM Plex Sans', fontSize: '6.5pt', color: '#5E5A52' }}>Resit ini dijana oleh komputer. Sila simpan untuk rujukan. Dijana oleh MyKlas · © 2026 MyKlas · Ts Abd Rahman</span>
+        </div>
+        {/* ruang kira-kira dua baris untuk tandatangan guru */}
+        <div style={{ textAlign: 'center', minWidth: '50mm', paddingTop: '7mm', fontSize: '8.5pt' }}><div style={{ borderTop: '1px dotted #141414', paddingTop: '0.8mm' }}><b>{r.teacher}</b></div><div>Guru Kelas {r.class_name}</div></div>
+      </div>
+      <div aria-hidden="true" style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: '0.5mm', color: '#8F8F8F', fontFamily: 'IBM Plex Sans', fontSize: '8.5pt', lineHeight: 1 }}><span>✂</span><span style={{ flex: 1, borderTop: '1px dashed #8F8F8F' }} /></div>
+    </article>
+  );
+}
+
 function Receipts({ cid, query }) {
   const app = useApp();
   const list = useData(() => api('receipts.list', { class_id: cid }), [cid]);
-  const [sel, setSel] = useState(query.r ? Number(query.r) : null);
-  const id = sel || (list.data && list.data[0] && list.data[0].id);
-  const rc = useData(() => (id ? api('receipts.get', { id }) : Promise.resolve(null)), [id]);
-  const voidIt = async () => { const reason = prompt('Sebab pembatalan resit:'); if (!reason) return; await api('receipts.void', { id, reason }); list.reload(); rc.reload(); };
-  const r = rc.data;
+  const [focus, setFocus] = useState(query.r ? Number(query.r) : null);
+  const [picked, setPicked] = useState(() => new Set(query.r ? [Number(query.r)] : []));
+  const [copies, setCopies] = useState('guru');
+  const [start, setStart] = useState(0);
+  const [heights, setHeights] = useState(null);
+  const measure = useRef(null);
+  useEffect(() => { if (list.data && list.data[0] && !picked.size && !query.r) { setPicked(new Set([list.data[0].id])); setFocus(list.data[0].id); } }, [list.data]); // eslint-disable-line
+  const ids = (list.data || []).filter((x) => picked.has(x.id)).map((x) => x.id);
+  const key = ids.join(',');
+  const rcs = useData(() => (ids.length ? Promise.all(ids.map((id) => api('receipts.get', { id }))) : Promise.resolve([])), [key]);
+  const blocks = (rcs.data || []).flatMap((r) => (copies === 'guru' ? ['murid', 'guru'] : ['murid']).map((c) => ({ r, c, k: `${r.id}-${c}` })));
+  const bkey = blocks.map((b) => b.k).join('|') + copies;
+  useLayoutEffect(() => {
+    if (!measure.current) return;
+    // Pembaris 100 mm sebagai rujukan — betul walaupun paparan aplikasi dizum
+    const [ruler, ...els] = [...measure.current.children];
+    const perMm = ruler.getBoundingClientRect().height / 100 || MM;
+    setHeights(els.map((el) => el.getBoundingClientRect().height / perMm));
+  }, [bkey]); // eslint-disable-line
+  // Susun ikut ketinggian sebenar: resit yang tidak muat dipindah ke helaian seterusnya (tidak dipecahkan)
+  const pages = [];
+  if (heights && heights.length === blocks.length) {
+    let cur = { items: [], used: START_AT[start] * PAGE_CAP };
+    blocks.forEach((b, i) => { if (cur.items.length && cur.used + heights[i] > PAGE_CAP) { pages.push(cur); cur = { items: [], used: 0 }; } cur.items.push(b); cur.used += heights[i]; });
+    if (cur.items.length) pages.push(cur);
+  }
+  const fr = (rcs.data || []).find((x) => x.id === focus);
+  const toggle = (id) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const voidIt = async () => { const reason = prompt('Sebab pembatalan resit:'); if (!reason) return; await api('receipts.void', { id: fr.id, reason }); list.reload(); rcs.reload(); };
+  const sheet = (pg, i, screen) => (
+    <div key={i} className={`sheet ${!screen && i < pages.length - 1 ? 'pb' : ''}`} style={{ width: '210mm', height: `${SHEET_H}mm`, padding: `${SHEET_PAD}mm 11mm`, boxSizing: 'border-box', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+      {i === 0 && start > 0 && <div style={{ height: `${START_AT[start] * PAGE_CAP}mm`, flex: 'none', ...(screen ? { background: 'repeating-linear-gradient(45deg,#F2EEE6,#F2EEE6 8px,#fff 8px,#fff 16px)', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'IBM Plex Sans', fontSize: 14, color: '#8F8F8F' } : {}) }}>{screen ? 'Bahagian sudah terpakai' : null}</div>}
+      {pg.items.map((b) => <ReceiptBlock key={b.k} r={b.r} copy={b.c} />)}
+    </div>
+  );
+  const seg = (opts, val, set) => (
+    <div role="radiogroup" className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+      {opts.map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={val === v} onClick={() => set(v)} style={{ flex: 1, minHeight: 40, borderRadius: 8, border: `2px solid ${val === v ? 'var(--ink)' : 'var(--line)'}`, background: val === v ? 'var(--ink)' : 'var(--surface)', color: val === v ? '#fff' : 'var(--ink)', font: 'inherit', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>{l}</button>)}
+    </div>
+  );
   return (
     <div className="grid" style={{ gridTemplateColumns: 'minmax(260px,340px) minmax(0,1fr)', alignItems: 'start' }}>
-      <Card title={`Resit dikeluarkan · ${(list.data || []).length}`} pad={false}>
-        {(list.data || []).map((x) => <button key={x.id} onClick={() => setSel(x.id)} className="row" style={{ width: '100%', padding: '9px 18px', border: 0, borderTop: '1px solid var(--line-3)', background: x.id === id ? 'var(--gold-tt)' : 'transparent', cursor: 'pointer', flexWrap: 'nowrap', textAlign: 'left', opacity: x.void ? 0.5 : 1 }}><span className="mono" style={{ fontWeight: 700, fontSize: 12.5 }}>{x.no}</span><span style={{ flex: 1, fontSize: 13 }}>{x.name.split(' ').slice(0, 2).join(' ')}</span><span className="mono">{x.void ? 'BATAL' : rm(x.total)}</span></button>)}
-        {list.data && !list.data.length && <Empty title="Belum ada resit" />}
-      </Card>
-      {r && <div className="col">
-        <div className="row end"><Btn onClick={voidIt} kind="danger" disabled={!!r.void}>Batalkan resit</Btn><Btn onClick={() => sys('pdf', { defaultPath: `Resit ${r.no.replace(/\//g, '-')}.pdf`, pageSize: 'A5', landscape: true })}>PDF</Btn><Btn kind="primary" icon="print" onClick={() => sys('print')}>Cetak 2 salinan</Btn></div>
-        <div className="paper"><div className="print-area">{['SALINAN MURID', 'SALINAN SIMPANAN GURU'].map((copy, ci) => (
-          <article key={copy} className={`sheet serif ${ci === 0 ? 'pb' : ''}`} style={{ width: '210mm', height: '148mm', padding: '10mm 12mm', marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12, position: 'relative' }}>
-            {r.void ? <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 80, fontWeight: 700, color: 'rgba(180,67,47,.25)', transform: 'rotate(-18deg)', fontFamily: 'IBM Plex Sans' }}>BATAL</div> : null}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #141414', paddingBottom: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><img src={logoLight} alt="" style={{ width: 42 }} /><div><b style={{ fontSize: 14 }}>{(r.school || '[NAMA SEKOLAH]').toUpperCase()}</b><div style={{ fontSize: 10, color: '#4A463F' }}>{copy}</div></div></div>
-              <div style={{ textAlign: 'right' }}><b style={{ fontFamily: 'IBM Plex Sans', letterSpacing: 1, fontSize: 14 }}>RESIT RASMI</b><div className="mono" style={{ color: '#A8841A', fontWeight: 600 }}>No. {r.no}</div></div>
+      <div className="col" style={{ gap: 14 }}>
+        <Card title={`Resit dikeluarkan · ${(list.data || []).length}`} pad={false}
+          actions={(list.data || []).length > 1 && <button type="button" onClick={() => setPicked(picked.size === list.data.length ? new Set() : new Set(list.data.map((x) => x.id)))} style={{ border: 0, background: 'transparent', color: 'var(--link)', textDecoration: 'underline', cursor: 'pointer', font: 'inherit', fontSize: 12.5 }}>{picked.size === list.data.length ? 'Kosongkan' : 'Pilih semua'}</button>}>
+          {(list.data || []).map((x) => (
+            <div key={x.id} className="row" style={{ padding: '7px 14px', borderTop: '1px solid var(--line-3)', background: x.id === focus ? 'var(--gold-tt)' : 'transparent', flexWrap: 'nowrap', gap: 8, opacity: x.void ? 0.55 : 1 }}>
+              <input type="checkbox" aria-label={`Cetak resit ${x.no}`} checked={picked.has(x.id)} onChange={() => toggle(x.id)} style={{ width: 17, height: 17, accentColor: 'var(--ink)' }} />
+              <button type="button" onClick={() => { setFocus(x.id); if (!picked.has(x.id)) toggle(x.id); }} className="row" style={{ flex: 1, border: 0, background: 'transparent', padding: 0, cursor: 'pointer', flexWrap: 'nowrap', gap: 8, textAlign: 'left', font: 'inherit' }}>
+                <span className="mono" style={{ fontWeight: 700, fontSize: 12.5 }}>{x.no}</span><span style={{ flex: 1, fontSize: 13 }}>{x.name.split(' ').slice(0, 2).join(' ')}</span><span className="mono">{x.void ? 'BATAL' : rm(x.total)}</span>
+              </button>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr 70px 120px', gap: '2px 8px' }}><span>Diterima daripada</span><b>: {r.name}</b><span>Tarikh</span><span>: {r.dateText}</span><span>Kelas / No.</span><span>: {r.class_name} / {String(r.student_no).padStart(2, '0')}</span><span>Kaedah</span><span>: {r.method}</span></div>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}><thead><tr><th style={{ border: '1px solid #141414', padding: '3px 6px', textAlign: 'left', width: 30 }}>Bil.</th><th style={{ border: '1px solid #141414', padding: '3px 6px', textAlign: 'left' }}>Butiran</th><th style={{ border: '1px solid #141414', padding: '3px 6px', textAlign: 'right', width: 90 }}>RM</th></tr></thead>
-              <tbody>{r.lines.map((l, i) => <tr key={i}><td style={{ border: '1px solid #141414', padding: '3px 6px' }}>{i + 1}</td><td style={{ border: '1px solid #141414', padding: '3px 6px' }}>{l.name}</td><td className="mono" style={{ border: '1px solid #141414', padding: '3px 6px', textAlign: 'right' }}>{Number(l.amount).toFixed(2)}</td></tr>)}
-                <tr><td colSpan={2} style={{ border: '1px solid #141414', padding: '3px 6px', textAlign: 'right', fontWeight: 700 }}>JUMLAH</td><td className="mono" style={{ border: '1px solid #141414', padding: '3px 6px', textAlign: 'right', fontWeight: 700 }}>{Number(r.total).toFixed(2)}</td></tr></tbody></table>
-            <em>Ringgit Malaysia: {r.words} sahaja</em>
-            {r.void ? <span style={{ color: '#B4432F' }}>Dibatalkan: {r.void_reason}</span> : null}
-            <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-              <span style={{ fontFamily: 'IBM Plex Sans', fontSize: 8.5, color: '#5E5A52', maxWidth: 260 }}>Resit ini dijana oleh komputer. Sila simpan untuk rujukan. Dijana oleh MyKlas · © 2026 MyKlas · Ts Abd Rahman</span>
-              <div style={{ textAlign: 'center', minWidth: 170 }}><div style={{ height: 26, borderBottom: '1px dotted #141414' }} /><b>{r.teacher}</b><div>Guru Kelas {r.class_name}</div></div>
+          ))}
+          {list.data && !list.data.length && <Empty title="Belum ada resit" />}
+        </Card>
+        <Card title="Tetapan cetakan">
+          <div className="col" style={{ gap: 12 }}>
+            <div className="col" style={{ gap: 6 }}><span className="lbl">Salinan</span>{seg([['murid', 'Murid sahaja'], ['guru', 'Murid + Guru']], copies, setCopies)}</div>
+            <div className="col" style={{ gap: 6 }}><span className="lbl">Mula cetak pada</span>{seg([[0, 'Atas helai'], [1, '1/3 helai'], [2, 'Separuh helai']], start, setStart)}
+              <span style={{ fontSize: 12, color: 'var(--mut)' }}>Guna semula kertas yang bahagian atasnya sudah dicetak & digunting.</span></div>
+            <div className="note">{ids.length} resit dipilih · {blocks.length} salinan → <b>{pages.length || '…'} helai A4</b>. Resit tidak pernah terpotong — yang tidak muat dipindah ke helaian seterusnya.</div>
+            <div className="row" style={{ flexWrap: 'nowrap' }}>
+              <Btn disabled={!pages.length} onClick={() => sys('pdf', { defaultPath: `Resit ${ids.length === 1 && fr ? fr.no.replace(/\//g, '-') : `${ids.length} keping`}.pdf`, pageSize: 'A4', drive: 'Kad & Slip' })} style={{ flex: 1 }}>Simpan PDF</Btn>
+              <Btn kind="primary" icon="print" disabled={!pages.length} onClick={() => sys('print')} style={{ flex: 1 }}>Cetak {pages.length} helai</Btn>
             </div>
-          </article>))}</div></div>
-      </div>}
+            {fr && <Btn kind="danger" onClick={voidIt} disabled={!!fr.void}>Batalkan resit {fr.no}</Btn>}
+          </div>
+        </Card>
+      </div>
+      <div className="col" style={{ gap: 10 }}>
+        <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 1.2, color: 'var(--mut)' }}>PRATONTON A4 POTRET</span>
+        {!ids.length ? <Card><Empty title="Pilih resit untuk dicetak" /></Card> : !pages.length ? <Loading /> : (
+          <div className="row" style={{ gap: 18, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+            {pages.map((pg, i) => (
+              <div key={i} className="col" style={{ gap: 6 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-2)' }}>Helai {i + 1} · {pg.items.length} resit{i === pages.length - 1 ? ` · baki ≈ ${Math.max(0, Math.round(((PAGE_CAP - pg.used) / PAGE_CAP) * 100))}%` : ''}</span>
+                <div style={{ width: `${210 * 0.6}mm`, height: `${SHEET_H * 0.6}mm`, overflow: 'hidden' }}><div style={{ transform: 'scale(0.6)', transformOrigin: 'top left' }}>{sheet(pg, i, true)}</div></div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {/* Ukuran sebenar setiap resit (tersembunyi) — untuk menyusun resit ikut ruang helaian */}
+      <div ref={measure} className="no-print" aria-hidden="true" style={{ position: 'fixed', left: -10000, top: 0, width: `${210 - 22}mm`, visibility: 'hidden' }}>
+        <div style={{ height: '100mm' }} />
+        {blocks.map((b) => <ReceiptBlock key={b.k} r={b.r} copy={b.c} />)}
+      </div>
+      {pages.length > 0 && <div className="print-area print-only">{pages.map((pg, i) => sheet(pg, i, false))}</div>}
     </div>
   );
 }

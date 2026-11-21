@@ -2,6 +2,21 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.2.0 · Resit yuran padat — A4 potret, berbilang resit sehelai (ikut mockup 22c)
+- **Format resit baharu** menggantikan A5 landskap (satu resit sehelai yang banyak ruang kosong):
+  - **A4 potret**, dengan resit disusun rapat dari atas ke bawah;
+  - **ketinggian setiap resit mengikut kandungan**: teks "Ringgit Malaysia…", nota kaki dan **tandatangan guru** terus di bawah jadual, dengan ruang tandatangan kira-kira dua baris;
+  - **garis gunting ✂** di hujung setiap resit;
+  - **resit tidak pernah terpotong**: resit yang tidak muat dipindah ke helaian seterusnya. Ketinggian sebenar diukur supaya pratonton sama dengan cetakan.
+- Kira-kira **4 resit (1–3 butiran) sehelai A4**. Contoh: 6 bayaran × 2 salinan = 3 helai A4 (dahulu 12 helai A5).
+- **Tetapan cetakan**:
+  - **Salinan**: *Murid sahaja* atau *Murid + Guru* (lalai);
+  - **Mula cetak pada**: *Atas helai / 1/3 helai / Separuh helai*, untuk guna semula kertas yang separuh terpakai.
+- **Pilih berbilang resit** untuk dicetak sekali gus, dengan kotak tanda dan *Pilih semua*.
+- Pratonton menunjukkan setiap helaian dan bilangan resitnya. Butang **Cetak N helai** dan **Simpan PDF** (A4; salinan ke Drive *Kad & Slip* jika dihidupkan).
+- Butang **Batalkan resit** kini berada di panel tetapan, untuk resit yang sedang dipilih.
+- Mockup baharu "22c · Resit Yuran Padat" ditambah ke kanvas (idea baharu, dipersetujui pengguna).
+
 ## 1.1.9 · PBD: tarikh & sejarah TP (ikut mockup 5d)
 - **Skrin PBD** mempunyai lajur baharu **Tarikh diberi**, contohnya "Diberi 2 Okt 2026" (hijau jika hari ini), atau "Belum diberi".
   - Tarikh direkod **secara automatik** setiap kali TP diberi atau ditukar, dan tidak boleh diubah.
