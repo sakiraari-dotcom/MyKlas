@@ -26,7 +26,7 @@ const P = {
   key: 'M14 10a4 4 0 1 0-3.5 4L4 20.5V22h3v-2h2v-2h2l1.5-1.5A4 4 0 0 0 14 10z',
   mail: 'M3 5h18v14H3zM3 6l9 7 9-7', down: 'M12 4v11M7 10l5 5 5-5M5 20h14', upload: 'M12 20V9M7 14l5-5 5 5M5 4h14',
   phone: 'M7 2h10v20H7zM11 18h2', wa: 'M4 20l1.3-4A8 8 0 1 1 8 18.7z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
-  minutes: 'M5 3h14v18H5zM8 8h8M8 12h8M8 16h5', group: 'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3 3-5 6-5s6 2 6 5M14 15c3 0 6 2 6 5',
+  minutes: 'M5 3h14v18H5zM8 8h8M8 12h8M8 16h5', medal: 'M7 3l5 7 5-7M12 21a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11z', group: 'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3 3-5 6-5s6 2 6 5M14 15c3 0 6 2 6 5',
 };
 export function Icon({ name, size = 18, stroke = 2, style }) {
   return (

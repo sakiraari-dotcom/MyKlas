@@ -10,6 +10,7 @@ const { layout } = require('./omr/layout');
 const { formSvg } = require('./omr/form-svg');
 const { detect, grade: gradeOmr } = require('./omr/detect');
 const { parseKey } = require('./license');
+const PJ = require('./pajsk');
 
 class ApiError extends Error { constructor(msg, code = 'ralat') { super(msg); this.code = code; } }
 
@@ -858,6 +859,61 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
   const myClassId = () => { const r = q("SELECT class_id FROM roles WHERE name='Guru Kelas' AND session_year=? AND class_id IS NOT NULL").get(sessionYear()); return r ? r.class_id : null; };
   const requireMyClass = (class_id) => { need('kelasSaya'); const mc = myClassId(); if (!mc || mc !== class_id) throw new ApiError('Hanya guru kelas boleh mengurus kelas ini', 'gk'); };
   // ---------- Kelas Saya: penerima bantuan ----------
+  // ---------- Kelas Saya: PAJSK (Garis Panduan PAJSK Sekolah Rendah) ----------
+  const pjYear = (class_id) => (q('SELECT session_year FROM classes WHERE id=?').get(class_id) || {}).session_year || sessionYear();
+  const pjStudent = (class_id, student_id) => { if (!q('SELECT 1 FROM students WHERE id=? AND class_id=?').get(student_id, class_id)) throw new ApiError('Murid bukan dalam kelas ini'); };
+  H['pajsk.rules'] = () => PJ.RULES;
+  H['pajsk.score'] = ({ entry }) => PJ.score(entry);
+  H['pajsk.grid'] = ({ class_id }) => {
+    requireMyClass(class_id);
+    const year = pjYear(class_id);
+    const studs = H['students.list']({ class_id });
+    const acts = q('SELECT a.* FROM pajsk_acts a JOIN students s ON s.id=a.student_id WHERE s.class_id=? AND a.year=?').all(class_id, year);
+    const ps = new Map(q('SELECT p.* FROM pajsk_student p JOIN students s ON s.id=p.student_id WHERE s.class_id=? AND p.year=?').all(class_id, year).map((p) => [p.student_id, p]));
+    const dist = { A: 0, B: 0, C: 0, D: 0, E: 0 };
+    let sum = 0, n = 0, done = 0;
+    const rows = studs.map((s) => {
+      const mine = acts.filter((a) => a.student_id === s.id);
+      const cells = [0, 1, 2].map((cat) => { const a = mine.find((x) => x.cat === cat); if (!a) return null; const entry = PJ.clean(JSON.parse(a.entry)); return { entry, ...PJ.score(entry) }; });
+      const p = ps.get(s.id) || {};
+      const ex = PJ.extraBest(JSON.parse(p.extra || '[]'));
+      const filled = cells.filter(Boolean).length;
+      const res = filled ? PJ.total(cells.map((c) => (c ? c.tot : null)), ex.best) : null;
+      if (filled === 3) done++;
+      if (res) { dist[res.gred]++; sum += res.markah; n++; }
+      return { id: s.id, no: s.no, name: s.name, remedial: s.remedial, cells, extra: ex, segak: p.segak || null, result: res, filled };
+    });
+    return { year, rows, done, avg: n ? Math.round((sum / n) * 100) / 100 : null, avgGrade: n ? PJ.grade(sum / n) : null, dist, rules: PJ.RULES };
+  };
+  H['pajsk.saveAct'] = ({ class_id, student_id, cat, entry }) => {
+    requireMyClass(class_id); pjStudent(class_id, student_id);
+    if (![0, 1, 2].includes(Number(cat))) throw new ApiError('Kategori aktiviti tidak sah');
+    const e = PJ.clean(entry);
+    if (!e.activity) throw new ApiError('Nama aktiviti diperlukan');
+    q(`INSERT INTO pajsk_acts(student_id, year, cat, entry) VALUES(?,?,?,?)
+       ON CONFLICT(student_id, year, cat) DO UPDATE SET entry=excluded.entry, updated_at=datetime('now')`).run(student_id, pjYear(class_id), Number(cat), JSON.stringify(e));
+    return PJ.score(e);
+  };
+  H['pajsk.clearAct'] = ({ class_id, student_id, cat }) => { requireMyClass(class_id); pjStudent(class_id, student_id); q('DELETE FROM pajsk_acts WHERE student_id=? AND year=? AND cat=?').run(student_id, pjYear(class_id), Number(cat)); return true; };
+  const pjRow = (class_id, student_id) => { const y = pjYear(class_id); q('INSERT OR IGNORE INTO pajsk_student(student_id, year) VALUES(?,?)').run(student_id, y); return y; };
+  H['pajsk.saveExtra'] = ({ class_id, student_id, values }) => {
+    requireMyClass(class_id); pjStudent(class_id, student_id);
+    const ex = PJ.extraBest(values);
+    q('UPDATE pajsk_student SET extra=? WHERE student_id=? AND year=?').run(JSON.stringify(ex.values), student_id, pjRow(class_id, student_id));
+    return ex;
+  };
+  H['pajsk.setSegak'] = ({ class_id, student_id, gred }) => {
+    requireMyClass(class_id); pjStudent(class_id, student_id);
+    if (gred && !PJ.RULES.SEGAK.includes(gred)) throw new ApiError('Gred SEGAK tidak sah');
+    q('UPDATE pajsk_student SET segak=? WHERE student_id=? AND year=?').run(gred || null, student_id, pjRow(class_id, student_id));
+    return true;
+  };
+  H['pajsk.exportRows'] = ({ class_id }) => H['pajsk.grid']({ class_id }).rows.map((r) => ({
+    Bil: r.no, Nama: r.name,
+    ...Object.fromEntries(PJ.RULES.CATS.flatMap((c, i) => [[`${c} (aktiviti)`, r.cells[i] ? r.cells[i].entry.activity : ''], [`${c} (/110)`, r.cells[i] ? r.cells[i].tot : '']])),
+    Ekstra: r.extra.best || '', 'Skor (/110)': r.result ? r.result.skor : '', 'Markah (/100)': r.result ? r.result.markah : '', Gred: r.result ? r.result.gred : '', SEGAK: r.segak || '',
+  }));
+
   H['aid.grid'] = ({ class_id }) => {
     requireMyClass(class_id);
     const aids = q('SELECT * FROM aids WHERE class_id=? ORDER BY sort, id').all(class_id);

@@ -395,3 +395,32 @@ test('PBD: tarikh & sejarah TP direkod automatik', async () => {
   await api.call('pbd.set', { student_id: a, subject_id: sb, tp: null });
   assert.strictEqual((await api.call('pbd.history', { student_id: a, subject_id: sb }))[0].tp, null);
 });
+
+test('PAJSK: pemarkahan ikut Garis Panduan SR & skor kelas', async () => {
+  const PJ = require('../src/core/pajsk');
+  // contoh: Pengerusi 10, negeri jenis I 14, komitmen 3+3+2+2=10, peserta 10, 12 sesi 40, johan negeri 14 = 98
+  assert.deepStrictEqual(PJ.score({ jaw: 10, lvl: 3, typ: 0, kom: [0, 1, 2, 3, 4], khid: 10, sesi: 12, plvl: 3, pos: 0 }), { jaw: 10, lib: 14, kom: 10, khid: 10, had: 40, pen: 14, tot: 98 });
+  assert.strictEqual(PJ.score({ sesi: 11 }).had, 36.63);
+  assert.strictEqual(PJ.score({ jaw: 99, kom: [99] }).tot, 0, 'nilai tidak sah diabaikan');
+  assert.deepStrictEqual(PJ.total([98, 60, 40], 7), { skor: 86, markah: 78.18, gred: 'B', dropped: 2 });
+  assert.strictEqual(PJ.extraBest([0, 0, 3, 12, 9]).best, 10);
+  const { api } = setup();
+  await api.call('license.startTrial');
+  const c = (await api.call('classes.add', { name: '4 Bestari' })).id;
+  const a = (await api.call('students.add', { class_id: c, name: 'Ali' })).id;
+  await assert.rejects(api.call('pajsk.grid', { class_id: c }), /guru kelas/);
+  await api.call('roles.add', { cat: 'tugas', name: 'Guru Kelas', class_id: c });
+  await assert.rejects(api.call('pajsk.saveAct', { class_id: c, student_id: a, cat: 0, entry: {} }), /Nama aktiviti/);
+  await api.call('pajsk.saveAct', { class_id: c, student_id: a, cat: 0, entry: { activity: 'Kelab Sains', jaw: 4, sesi: 12, khid: 10, kom: [5, 6] } });
+  await api.call('pajsk.saveAct', { class_id: c, student_id: a, cat: 1, entry: { activity: 'Pengakap', jaw: 10, lvl: 3, typ: 0, kom: [0, 1, 2, 3], khid: 10, sesi: 12, plvl: 3, pos: 0 } });
+  await api.call('pajsk.saveAct', { class_id: c, student_id: a, cat: 2, entry: { activity: 'Bola Sepak', jaw: 2, sesi: 6 } });
+  await api.call('pajsk.saveExtra', { class_id: c, student_id: a, values: [0, 0, 2, 7, 0] });
+  await api.call('pajsk.setSegak', { class_id: c, student_id: a, gred: 'B' });
+  const g = await api.call('pajsk.grid', { class_id: c });
+  const r = g.rows[0];
+  assert.deepStrictEqual(r.cells.map((x) => x.tot), [58, 98, 21.98]);
+  assert.deepStrictEqual(r.result, { skor: 85, markah: 77.27, gred: 'B', dropped: 2 });
+  assert.strictEqual(r.extra.best, 7); assert.strictEqual(r.segak, 'B'); assert.strictEqual(g.done, 1);
+  const ex = await api.call('pajsk.exportRows', { class_id: c });
+  assert.strictEqual(ex[0]['Markah (/100)'], 77.27);
+});

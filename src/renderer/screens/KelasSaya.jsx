@@ -7,7 +7,7 @@ export default function KelasSaya({ query }) {
   const tab = query.tab || 'murid';
   const mc = app.myClass;
   if (!mc) return <Page title="Kelas Saya"><Card><Empty title='Menu "Kelas Saya" hanya untuk guru kelas' action={<a className="btn primary" href="#/profil">Buka Profil &amp; Tugasan</a>}>Tambah tugasan "Guru Kelas" dalam Profil &amp; Tugasan — menu akan muncul serta-merta.</Empty></Card></Page>;
-  const tabs = [['murid', 'Murid & Pemulihan'], ['yuran', 'Kutipan Yuran'], ['tetapan', 'Tetapan Yuran'], ['resit', 'Resit'], ['bantuan', 'Penerima Bantuan']];
+  const tabs = [['murid', 'Murid & Pemulihan'], ['yuran', 'Kutipan Yuran'], ['tetapan', 'Tetapan Yuran'], ['resit', 'Resit'], ['bantuan', 'Penerima Bantuan'], ['pajsk', 'PAJSK']];
   return (
     <Page title={`${mc.name} · Sesi ${mc.session_year}`} crumb="KELAS SAYA · GURU KELAS"
       tabs={<div className="tabs no-print">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => (window.location.hash = `/kelas-saya?tab=${k}`)}>{l}</button>)}</div>}>
@@ -16,6 +16,7 @@ export default function KelasSaya({ query }) {
       {tab === 'tetapan' && <FeeSettings cid={mc.id} />}
       {tab === 'resit' && <Receipts cid={mc.id} query={query} />}
       {tab === 'bantuan' && <Aid cid={mc.id} cname={mc.name} year={mc.session_year} />}
+      {tab === 'pajsk' && <Pajsk cid={mc.id} cname={mc.name} />}
     </Page>
   );
 }
@@ -408,5 +409,139 @@ function AidTypes({ cid, aids, onClose, onSaved }) {
         <Btn icon="plus" onClick={() => setRows([...rows, { name: '', amount: 0 }])} style={{ alignSelf: 'flex-start' }}>Tambah jenis lain</Btn>
       </div>
     </Card>
+  );
+}
+
+// ---------- PAJSK (mockup 22d) — ikut Garis Panduan PAJSK Sekolah Rendah ----------
+const G_COLOR = { A: ['var(--ok-bg)', 'var(--ok)'], B: ['#EAF2FF', '#1D4F91'], C: ['var(--gold-tt)', 'var(--link)'], D: ['var(--warn-bg)', 'var(--warn)'], E: ['var(--line-3)', 'var(--ink-2)'] };
+const fmt2 = (n) => (n == null ? '—' : Number(n).toFixed(2).replace(/\.00$/, ''));
+const chipStyle = (on) => ({ minHeight: 30, padding: '0 10px', borderRadius: 999, border: `1px solid ${on ? 'var(--ink)' : 'var(--line)'}`, background: on ? 'var(--ink)' : 'var(--surface)', color: on ? '#fff' : 'var(--ink)', font: 'inherit', fontSize: 12, fontWeight: 600, cursor: 'pointer' });
+
+function Pajsk({ cid, cname }) {
+  const app = useApp();
+  const g = useData(() => api('pajsk.grid', { class_id: cid }), [cid]);
+  const [act, setAct] = useState(null);     // { row, cat }
+  const [ext, setExt] = useState(null);     // row
+  if (!g.data) return <Loading />;
+  const d = g.data, R = d.rules;
+  const exp = async () => sys('exportXlsx', { sheets: [{ name: `PAJSK ${d.year}`, rows: await api('pajsk.exportRows', { class_id: cid }) }], defaultPath: `PAJSK ${cname} ${d.year}.xlsx` });
+  const segak = async (r, v) => { try { await api('pajsk.setSegak', { class_id: cid, student_id: r.id, gred: v }); g.reload(); } catch (e) { app.fail(e); } };
+  const stat = (label, value, sub, dark) => (
+    <div style={{ flex: '1 1 160px', background: dark ? 'var(--ink)' : 'var(--surface)', color: dark ? '#fff' : 'var(--ink)', border: dark ? 0 : '1px solid var(--line)', borderRadius: 12, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 3 }}>
+      <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.6, textTransform: 'uppercase', color: dark ? 'var(--gold)' : 'var(--mut)' }}>{label}</span>
+      <span className="mono" style={{ fontSize: 24, fontWeight: 700 }}>{value}</span>
+      <span style={{ fontSize: 12, color: dark ? '#CFCFCF' : 'var(--mut)' }}>{sub}</span>
+    </div>
+  );
+  return <>
+    <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+      {stat('Lengkap', <>{d.done}<span style={{ fontSize: 13, color: 'var(--mut)' }}> / {d.rows.length} murid</span></>, '3 aktiviti diisi setiap murid')}
+      {stat('Purata kelas', d.avg != null ? fmt2(d.avg) : '—', d.avgGrade ? `Gred ${d.avgGrade} · markah /100` : 'Belum ada markah', true)}
+      <div style={{ flex: '2 1 280px', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.6, color: 'var(--mut)' }}>TABURAN GRED</span>
+        <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>{['A', 'B', 'C', 'D', 'E'].map((k) => <div key={k} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '6px 0', borderRadius: 8, background: G_COLOR[k][0] }}><b className="mono" style={{ fontSize: 18 }}>{d.dist[k]}</b><span style={{ fontSize: 12, fontWeight: 700 }}>{k}</span></div>)}</div>
+      </div>
+    </div>
+    <Card title={`Markah kokurikulum · Sesi ${d.year} · klik markah untuk isi`} pad={false}
+      actions={<><Btn size="sm" icon="print" onClick={() => sys('print')}>Cetak</Btn><Btn size="sm" kind="primary" icon="down" onClick={exp}>Eksport untuk sistem PAJSK</Btn></>}>
+      {!d.rows.length ? <Empty title="Kelas ini belum ada murid" /> : (
+        <div className="tw print-area"><table className="t">
+          <thead><tr><th>No.</th><th>Nama</th>{R.CATS.map((c) => <th key={c} style={{ textAlign: 'center' }}>{c}<br /><span style={{ fontWeight: 500 }}>/110</span></th>)}<th style={{ textAlign: 'center' }}>Ekstra<br /><span style={{ fontWeight: 500 }}>maks 10</span></th><th style={{ textAlign: 'center' }}>Skor<br /><span style={{ fontWeight: 500 }}>/110</span></th><th style={{ textAlign: 'center' }}>Markah<br /><span style={{ fontWeight: 500 }}>/100</span></th><th style={{ textAlign: 'center' }}>Gred</th><th style={{ textAlign: 'center' }}>SEGAK</th></tr></thead>
+          <tbody>{d.rows.map((r) => (
+            <tr key={r.id}>
+              <td className="mono">{String(r.no).padStart(2, '0')}</td>
+              <td><b style={{ fontWeight: 600 }}>{r.name}</b>{r.remedial && <span className="badge dark" style={{ marginLeft: 6 }}>PEMULIHAN</span>}</td>
+              {[0, 1, 2].map((cat) => { const c = r.cells[cat]; const used = c && r.result && r.result.dropped !== cat; return (
+                <td key={cat} style={{ textAlign: 'center' }}>
+                  <button type="button" onClick={() => setAct({ row: r, cat })} aria-label={`${R.CATS[cat]} ${r.name}`}
+                    style={{ minWidth: 96, border: `1px solid ${!c ? 'var(--line)' : used ? 'var(--gold)' : 'var(--line)'}`, borderStyle: c ? 'solid' : 'dashed', borderRadius: 8, background: c && !used ? 'var(--bg)' : 'var(--surface)', padding: '4px 8px', font: 'inherit', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, margin: '0 auto' }}>
+                    {c ? <><b className="mono" style={{ fontSize: 14, color: used ? 'var(--ink)' : 'var(--mut-2)' }}>{fmt2(c.tot)}</b><span style={{ fontSize: 10.5, color: 'var(--mut)' }}>{c.entry.activity}</span></> : <span style={{ fontSize: 12, color: 'var(--mut)', padding: '6px 0' }}>+ Isi</span>}
+                  </button>
+                </td>); })}
+              <td style={{ textAlign: 'center' }}><button type="button" onClick={() => setExt(r)} aria-label={`Ekstra kurikulum ${r.name}`} className="mono" style={{ minWidth: 54, border: '1px solid var(--line)', borderRadius: 8, background: 'var(--surface)', padding: '6px 8px', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>+{fmt2(r.extra.best)}</button></td>
+              <td className="mono" style={{ textAlign: 'center', fontWeight: 600 }}>{r.result ? fmt2(r.result.skor) : '—'}</td>
+              <td className="mono" style={{ textAlign: 'center', fontSize: 15, fontWeight: 700 }}>{r.result ? r.result.markah.toFixed(2) : '—'}</td>
+              <td style={{ textAlign: 'center' }}>{r.result ? <span style={{ display: 'inline-block', minWidth: 28, padding: '3px 8px', borderRadius: 999, fontWeight: 700, background: G_COLOR[r.result.gred][0], color: G_COLOR[r.result.gred][1] }}>{r.result.gred}</span> : '—'}</td>
+              <td style={{ textAlign: 'center' }}><select className="inp" aria-label={`SEGAK ${r.name}`} value={r.segak || ''} onChange={(e) => segak(r, e.target.value)} style={{ minHeight: 32, width: 70, padding: '0 6px' }}><option value="">—</option>{R.SEGAK.map((s) => <option key={s}>{s}</option>)}</select></td>
+            </tr>))}</tbody></table></div>
+      )}
+    </Card>
+    <div className="note"><b>Cara kiraan (Garis Panduan PAJSK SR):</b> setiap aktiviti /110 = Jawatan 10 + Peringkat Penglibatan 20 + Komitmen 10 + Khidmat Sumbangan 10 + Kehadiran 40 + Pencapaian 20. <b>Skor</b> = purata <u>dua markah tertinggi</u> daripada tiga aktiviti + Ekstra Kurikulum (maks 10). <b>Markah /100</b> = skor ÷ 110 × 100. Gred: A 80–100 · B 60–79 · C 40–59 · D 20–39 · E 0–19. Markah yang tidak dikira dipaparkan pudar. SEGAK direkod sebagai gred sahaja. Markah PAJSK sekolah rendah ialah purata Tahun 4, 5 dan 6.</div>
+    {act && <PajskAct cid={cid} R={R} row={act.row} cat={act.cat} onClose={() => setAct(null)} onSaved={() => { setAct(null); g.reload(); }} />}
+    {ext && <PajskExtra cid={cid} R={R} row={ext} onClose={() => setExt(null)} onSaved={() => { setExt(null); g.reload(); }} />}
+  </>;
+}
+
+function PajskAct({ cid, R, row, cat, onClose, onSaved }) {
+  const app = useApp();
+  const prev = row.cells[cat];
+  const [e, setE] = useState(prev ? prev.entry : { activity: '', jaw: 2, lvl: 0, typ: 0, kom: [], khid: 0, kt: 0, sesi: 0, plvl: 0, pos: 0 });
+  const [p, setP] = useState(prev || { jaw: 0, lib: 0, kom: 0, khid: 0, had: 0, pen: 0, tot: 0 });
+  useEffect(() => { let alive = true; api('pajsk.score', { entry: e }).then((x) => alive && setP(x)); return () => { alive = false; }; }, [JSON.stringify(e)]); // eslint-disable-line
+  const up = (patch) => setE((x) => ({ ...x, ...patch }));
+  const save = async () => { try { await api('pajsk.saveAct', { class_id: cid, student_id: row.id, cat, entry: e }); app.toast('Markah PAJSK disimpan'); onSaved(); } catch (x) { app.fail(x); } };
+  const clear = async () => { if (!confirm(`Padam markah ${R.CATS[cat]} bagi ${row.name}?`)) return; await api('pajsk.clearAct', { class_id: cid, student_id: row.id, cat }); onSaved(); };
+  const head = (n, label, v, max, hint) => <div className="row between" style={{ flexWrap: 'nowrap' }}><b>{n} · {label}{hint && <span style={{ fontWeight: 400, color: 'var(--mut)' }}> {hint}</span>}</b><span className="mono" style={{ fontWeight: 700 }}>{fmt2(v)} / {max}</span></div>;
+  return (
+    <Modal wide title={`Isi markah PAJSK · ${R.CATS[cat]}`} sub={row.name} onClose={onClose}
+      footer={<>{prev ? <Btn kind="danger" icon="trash" onClick={clear}>Padam</Btn> : <span />}<div className="row" style={{ alignItems: 'center' }}><span style={{ fontSize: 12, color: 'var(--mut)' }}>Jumlah</span><b className="mono" style={{ fontSize: 22 }}>{fmt2(p.tot)}<span style={{ fontSize: 13, color: 'var(--mut)' }}> / 110</span></b><Btn onClick={onClose}>Batal</Btn><Btn kind="primary" disabled={!e.activity.trim()} onClick={save}>Simpan</Btn></div></>}>
+      <label className="f"><span>Aktiviti</span><input className="inp" list={`pj-act-${cat}`} value={e.activity} placeholder={R.ACT_SUGGEST[cat][0]} onChange={(x) => up({ activity: x.target.value })} /><datalist id={`pj-act-${cat}`}>{R.ACT_SUGGEST[cat].map((a) => <option key={a} value={a} />)}</datalist></label>
+      <div className="grid g2" style={{ gap: '16px 22px', fontSize: 13.5 }}>
+        <div className="col" style={{ gap: 6 }}>{head(1, 'Jawatan', p.jaw, 10)}
+          {R.JAWATAN.map(([l, v]) => <button key={l} type="button" role="radio" aria-checked={e.jaw === v} onClick={() => up({ jaw: v })} className="row between" style={{ flexWrap: 'nowrap', minHeight: 32, padding: '0 10px', borderRadius: 7, border: `1px solid ${e.jaw === v ? 'var(--ink)' : 'var(--line)'}`, background: e.jaw === v ? 'var(--gold-tt)' : 'var(--surface)', font: 'inherit', fontSize: 13, cursor: 'pointer' }}><span>{l}</span><b className="mono">{v}</b></button>)}
+        </div>
+        <div className="col" style={{ gap: 14 }}>
+          <div className="col" style={{ gap: 6 }}>{head(2, 'Peringkat Penglibatan', p.lib, 20)}
+            <div className="row" style={{ gap: 4 }}>{R.PERINGKAT.map((l, i) => <button key={l} type="button" onClick={() => up({ lvl: i })} style={chipStyle(e.lvl === i)}>{l}</button>)}</div>
+            <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>{R.JENIS.map(([l, t], i) => <button key={l} type="button" title={t} onClick={() => up({ typ: i })} style={{ ...chipStyle(e.typ === i), flex: 1, borderRadius: 7 }}>{l}</button>)}</div>
+          </div>
+          <div className="col" style={{ gap: 6 }}>{head(3, 'Khidmat Sumbangan', p.khid, 10)}
+            <div className="row" style={{ gap: 4 }}>{R.KHIDMAT.map(([l, v], i) => <button key={l} type="button" onClick={() => up({ kt: i, khid: v })} style={chipStyle((e.kt ?? R.KHIDMAT.findIndex((k) => k[1] === e.khid)) === i)}>{l}{v ? ` · ${v}` : ''}</button>)}</div>
+          </div>
+        </div>
+        <div className="col" style={{ gap: 6 }}>{head(4, 'Komitmen', p.kom, 10, '(pilih maks 4)')}
+          <div className="grid g2" style={{ gap: 4 }}>{R.KOMITMEN.map(([l, v], i) => { const on = e.kom.includes(i); const full = !on && e.kom.length >= 4; return (
+            <label key={l} className="check" style={{ fontSize: 12.5, opacity: full ? 0.45 : 1, border: `1px solid ${on ? 'var(--ink)' : 'var(--line)'}`, borderRadius: 7, padding: '4px 8px', background: on ? 'var(--gold-tt)' : 'transparent' }}>
+              <input type="checkbox" checked={on} disabled={full} onChange={() => up({ kom: on ? e.kom.filter((x) => x !== i) : [...e.kom, i] })} />{l} <b>({v})</b></label>); })}</div>
+        </div>
+        <div className="col" style={{ gap: 14 }}>
+          <div className="col" style={{ gap: 6 }}>{head(5, 'Kehadiran', p.had, 40, '(12 sesi = penuh)')}
+            <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'nowrap' }}>
+              <Btn aria-label="Kurang sesi" onClick={() => up({ sesi: Math.max(0, e.sesi - 1) })}>−</Btn>
+              <input className="inp mono" type="number" min="0" max="12" aria-label="Bilangan sesi hadir" value={e.sesi} onChange={(x) => up({ sesi: Math.max(0, Math.min(12, Number(x.target.value) || 0)) })} style={{ width: 70, textAlign: 'center', fontSize: 18, fontWeight: 700 }} />
+              <Btn aria-label="Tambah sesi" onClick={() => up({ sesi: Math.min(12, e.sesi + 1) })}>+</Btn><span style={{ color: 'var(--mut)' }}>sesi</span>
+            </div>
+          </div>
+          <div className="col" style={{ gap: 6 }}>{head(6, 'Pencapaian', p.pen, 20)}
+            <div className="row" style={{ gap: 4 }}>{R.PENCAPAIAN_PERINGKAT.map((l, i) => <button key={l} type="button" onClick={() => up({ plvl: i })} style={chipStyle(e.plvl === i)}>{l}</button>)}</div>
+            {e.plvl > 0 && <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>{R.KEDUDUKAN.map((l, i) => <button key={l} type="button" onClick={() => up({ pos: i })} style={{ ...chipStyle(e.pos === i), flex: 1, borderRadius: 7, fontSize: 11.5 }}>{l}</button>)}</div>}
+          </div>
+        </div>
+      </div>
+      <span style={{ fontSize: 12, color: 'var(--mut)' }}>Markah dikira automatik ikut jadual Garis Panduan PAJSK Sekolah Rendah.</span>
+    </Modal>
+  );
+}
+
+function PajskExtra({ cid, R, row, onClose, onSaved }) {
+  const app = useApp();
+  const [v, setV] = useState(row.extra.values);
+  const best = Math.min(10, Math.max(0, ...v.map(Number)));
+  const bi = best > 0 ? v.map(Number).indexOf(best) : -1;
+  const save = async () => { try { await api('pajsk.saveExtra', { class_id: cid, student_id: row.id, values: v }); app.toast('Ekstra kurikulum disimpan'); onSaved(); } catch (x) { app.fail(x); } };
+  return (
+    <Modal title="Ekstra Kurikulum" sub={`${row.name} · hanya markah tertinggi dikira (maks 10)`} onClose={onClose}
+      footer={<><span className="mono" style={{ fontSize: 22, fontWeight: 700 }}>+{fmt2(best)}</span><div className="row"><Btn onClick={onClose}>Batal</Btn><Btn kind="primary" onClick={save}>Simpan</Btn></div></>}>
+      <div className="col" style={{ gap: 8 }}>
+        {R.EKSTRA.map(([name, hint, max], i) => (
+          <div key={name} className="row between" style={{ flexWrap: 'nowrap', gap: 10, padding: '8px 10px', borderRadius: 8, border: `1px solid ${i === bi ? 'var(--ok)' : 'var(--line)'}`, background: i === bi ? 'var(--ok-bg)' : 'var(--surface)' }}>
+            <div className="col" style={{ gap: 1 }}><b>{name}</b><span style={{ fontSize: 12, color: 'var(--mut)' }}>{hint} · maks {max}</span></div>
+            <div className="row" style={{ gap: 8, flexWrap: 'nowrap', alignItems: 'center' }}>{i === bi && <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--ok)' }}>DIKIRA</span>}
+              <input className="inp mono" type="number" min="0" max={max} step="1" aria-label={`Markah ${name}`} value={v[i] || ''} placeholder="0" onChange={(x) => setV(v.map((y, j) => (j === i ? Math.max(0, Math.min(max, Number(x.target.value) || 0)) : y)))} style={{ width: 70, textAlign: 'right' }} /></div>
+          </div>
+        ))}
+        <span style={{ fontSize: 12, color: 'var(--mut)' }}>Isi markah mengikut jadual Ekstra Kurikulum dalam Garis Panduan PAJSK SR.</span>
+      </div>
+    </Modal>
   );
 }

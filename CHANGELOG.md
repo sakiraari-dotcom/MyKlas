@@ -2,6 +2,33 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.2.1 · Kelas Saya: PAJSK untuk guru kelas (ikut mockup 22d)
+- **Tab & menu baharu "PAJSK"** di bawah KELAS SAYA (hanya guru kelas). Markah kokurikulum diisi untuk setiap murid kelas, mengikut Garis Panduan PAJSK Sekolah Rendah.
+- **Ringkasan kelas:**
+  - bilangan murid yang lengkap (3 aktiviti diisi);
+  - purata markah kelas berserta gred;
+  - taburan gred A–E.
+- **Jadual markah:**
+  - Kelab / Persatuan, Badan Beruniform dan Sukan / Permainan, setiap satu /110, dengan nama aktiviti;
+  - Ekstra Kurikulum, Skor /110, Markah /100 dan Gred;
+  - pilihan gred SEGAK (A–E, TL).
+  - Markah yang **dikira** (dua tertinggi) bersempadan emas; markah yang tidak dikira dipaparkan pudar.
+- **Borang isi aktiviti** dengan enam elemen yang dikira automatik, dan jumlah /110 dikemas kini secara langsung:
+  - Jawatan (10);
+  - Peringkat Penglibatan beserta jenis I/II/III (20);
+  - Khidmat Sumbangan (10);
+  - Komitmen, pilih maksimum 4 (10);
+  - Kehadiran, 12 sesi = penuh (40);
+  - Pencapaian peringkat beserta kedudukan (20).
+  - Butang Padam untuk mengosongkan markah aktiviti.
+- **Ekstra Kurikulum:** lima elemen (Perkhidmatan, Anugerah Khas, Khidmat Masyarakat, NILAM, Tugas-tugas Khas). Hanya markah tertinggi dikira, maksimum 10.
+- **Formula:**
+  - Skor = purata dua aktiviti tertinggi + ekstra;
+  - Markah = skor ÷ 110 × 100.
+- **Eksport Excel** untuk dipindahkan ke sistem PAJSK, serta **Cetak**.
+- Pangkalan data: migrasi 7 (`pajsk_acts`, `pajsk_student`) mengikut sesi tahun kelas.
+- Ujian automatik baharu untuk pemarkahan PAJSK dan skor kelas.
+
 ## 1.2.0 · Resit yuran padat — A4 potret, berbilang resit sehelai (ikut mockup 22c)
 - **Format resit baharu** menggantikan A5 landskap (satu resit sehelai yang banyak ruang kosong):
   - **A4 potret**, dengan resit disusun rapat dari atas ke bawah;

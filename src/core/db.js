@@ -274,6 +274,18 @@ const MIGRATIONS = [
    );
    CREATE INDEX idx_pbd_history ON pbd_history(student_id, subject_id, term, id);
    INSERT INTO pbd_history(student_id, subject_id, term, tp, at) SELECT student_id, subject_id, term, tp, updated_at FROM pbd;`,
+  // 7 · Kelas Saya: PAJSK — markah 3 aktiviti kokurikulum, ekstra kurikulum & SEGAK bagi setiap murid (setiap sesi)
+  `CREATE TABLE pajsk_acts (
+     student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+     year INTEGER NOT NULL, cat INTEGER NOT NULL, entry TEXT NOT NULL,
+     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+     PRIMARY KEY (student_id, year, cat)
+   );
+   CREATE TABLE pajsk_student (
+     student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+     year INTEGER NOT NULL, extra TEXT NOT NULL DEFAULT '[]', segak TEXT,
+     PRIMARY KEY (student_id, year)
+   );`,
 ];
 
 function open(file) {
