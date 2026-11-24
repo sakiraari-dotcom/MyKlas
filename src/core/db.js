@@ -286,6 +286,17 @@ const MIGRATIONS = [
      year INTEGER NOT NULL, extra TEXT NOT NULL DEFAULT '[]', segak TEXT,
      PRIMARY KEY (student_id, year)
    );`,
+  // 8 · Tugas Saya: surat rasmi JPN / PPD / KPM (fail PDF dalam folder data, salinan di Google Drive)
+  `CREATE TABLE letters (
+     id INTEGER PRIMARY KEY,
+     role_id INTEGER NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+     title TEXT NOT NULL, sender TEXT NOT NULL DEFAULT 'PPD', ref TEXT,
+     letter_date TEXT, recv_date TEXT, due_date TEXT, activity_id INTEGER, event_id INTEGER,
+     source TEXT NOT NULL DEFAULT 'pdf', pages INTEGER NOT NULL DEFAULT 1, size INTEGER NOT NULL DEFAULT 0,
+     file TEXT NOT NULL, thumb TEXT, drive_at TEXT, drive_name TEXT,
+     created_at TEXT NOT NULL DEFAULT (datetime('now'))
+   );
+   CREATE INDEX letters_role ON letters(role_id);`,
 ];
 
 function open(file) {

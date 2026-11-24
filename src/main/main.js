@@ -58,7 +58,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1100, minHeight: 700, show: false, backgroundColor: '#FAF8F3',
     title: 'MyKlas', icon: path.join(ROOT, 'build', 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, plugins: true }, // plugins: pratonton PDF surat
   });
   win.removeMenu();
   if (DEV) win.loadURL('http://localhost:5173'); else win.loadFile(path.join(ROOT, 'dist', 'index.html'));
@@ -215,6 +215,10 @@ const SYS = {
   'scan.open': ({ exam_id, address }) => scan.openSession(exam_id, address),
   'scan.close': ({ token }) => { scan.closeSession(token); return true; },
   'scan.addresses': () => lanAddresses(),
+  // Tugas Saya · Surat JPN/PPD: snap dengan telefon & buka PDF dengan aplikasi PDF Windows
+  'surat.open': ({ address }) => scan.openLetterSession(address),
+  'surat.close': ({ token }) => { scan.closeSession(token); return true; },
+  'letters.open': async ({ id }) => { const d = await api.call('letters.driveInfo', { id }); const err = await shell.openPath(d.path); if (err) throw new Error(err); return true; },
   revealFile: ({ file }) => { shell.showItemInFolder(file); return true; },
   backupToFolder: async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Pilih folder sandaran (cth. pemacu USB)', properties: ['openDirectory', 'createDirectory'] });

@@ -8,7 +8,7 @@ const http = require('http');
 const os = require('os');
 const crypto = require('crypto');
 const QRCode = require('qrcode');
-const { phonePage } = require('./scan-page');
+const { phonePage, letterPage } = require('./scan-page');
 
 const MAX_UPLOAD = 20 * 1024 * 1024;
 const SESSION_TTL = 3 * 3600 * 1000;
@@ -60,6 +60,19 @@ class ScanServer {
     return { token, url, qr, addresses: addrs, port: this.port, expires: Date.now() + SESSION_TTL };
   }
 
+  /** Sesi "Snap Surat" (Tugas Saya): telefon menghantar gambar halaman surat ke komputer. */
+  async openLetterSession(address) {
+    await this.start();
+    for (const [t, s] of this.sessions) if (s.kind === 'surat') this.sessions.delete(t);
+    const token = crypto.randomBytes(9).toString('base64url');
+    this.sessions.set(token, { kind: 'surat', created: Date.now(), expires: Date.now() + SESSION_TTL, n: 0 });
+    const addrs = lanAddresses();
+    const host = address || (addrs[0] && addrs[0].address) || '127.0.0.1';
+    const url = `http://${host}:${this.port}/s/${token}`;
+    const qr = await QRCode.toDataURL(url, { margin: 1, width: 360, color: { dark: '#141414', light: '#FFFFFF' } });
+    return { token, url, qr, addresses: addrs, port: this.port, expires: Date.now() + SESSION_TTL };
+  }
+
   closeSession(token) { this.sessions.delete(token); }
 
   _session(token) {
@@ -78,11 +91,21 @@ class ScanServer {
     if (req.method === 'GET' && parts[0] === 's' && parts[1]) {
       const s = this._session(parts[1]);
       res.writeHead(s ? 200 : 410, { 'Content-Type': 'text/html; charset=utf-8' });
-      return res.end(phonePage({ token: parts[1], valid: !!s }));
+      return res.end(s && s.kind === 'surat' ? letterPage({ token: parts[1], valid: true }) : phonePage({ token: parts[1], valid: !!s }));
     }
     if (parts[0] === 'api' && parts[1]) {
       const s = this._session(parts[1]);
       if (!s) return this._json(res, 410, { ok: false, error: 'Sesi imbasan tamat. Imbas semula kod QR di skrin komputer.' });
+      if (s.kind === 'surat') {
+        if (req.method === 'GET' && parts[2] === 'info') return this._json(res, 200, { ok: true, n: s.n });
+        if (req.method === 'POST' && parts[2] === 'page') {
+          const body = await readBody(req, MAX_UPLOAD);
+          if (!body.length) return this._json(res, 400, { ok: false, error: 'Tiada gambar diterima' });
+          try { const r = await this.api.call('letters.snapPage', { token: parts[1], image: body }); s.n = r.n; return this._json(res, 200, { ok: true, n: r.n }); }
+          catch (e) { return this._json(res, 200, { ok: false, error: e.message }); }
+        }
+        return this._json(res, 404, { ok: false, error: 'Tidak dijumpai' });
+      }
       if (req.method === 'GET' && parts[2] === 'info') {
         const r = await this.api.call('exams.results', { id: s.exam_id });
         return this._json(res, 200, {

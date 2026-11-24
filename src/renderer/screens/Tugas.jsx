@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
+import Surat from './Surat';
 import { api, sys, Btn, Card, Empty, Field, Modal, Page, Stat, useApp, useData, Loading, ErrorBox, fmtDate, todayIso } from '../ui';
 
-export default function Tugas({ params }) {
+export default function Tugas({ params, query = {} }) {
   const app = useApp();
   const id = Number(params.id);
   const d = useData(() => api('roles.detail', { id }), [id]);
   const students = useData(() => api('students.search', { q: '' }).catch(() => []), []);
   const [mem, setMem] = useState(null);
   const [act, setAct] = useState(false);
+  const [nSurat, setNSurat] = useState(null);
+  const tab = query.tab === 'surat' ? 'surat' : 'utama';
   if (d.error) return <Page title="Tugasan"><ErrorBox error={d.error} onRetry={d.reload} /></Page>;
   if (!d.data) return <Loading />;
   const r = d.data;
@@ -17,8 +20,10 @@ export default function Tugas({ params }) {
   const rmAct = async (a) => { await api('roles.removeActivity', { id: a.id }); d.reload(); };
   const printList = () => sys('print');
   return (
-    <Page title={r.name} crumb={`TUGAS SAYA · ${r.catLabel}${r.post ? ` · ${r.post}` : ''}`} back="#/profil"
-      actions={<><Btn onClick={printList} icon="print">Cetak senarai ahli</Btn><a className="btn primary" href={`#/minit/baru?role=${r.id}`}>Jana minit mesyuarat</a></>}>
+    <Page title={r.name} crumb={`TUGAS SAYA · ${r.catLabel}${r.post ? ` · ${r.post}` : ''}`} back={{ to: '/profil', label: 'Profil & Tugasan' }}
+      tabs={<div className="tabs no-print" role="tablist">{[['utama', 'Ahli, Aktiviti & Minit'], ['surat', <>Surat JPN / PPD <span className="mono" style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: 'var(--ink)', color: '#fff', marginLeft: 4 }}>{nSurat ?? r.letters}</span></>]].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => (window.location.hash = `/tugas/${r.id}${k === 'surat' ? '?tab=surat' : ''}`)}>{l}</button>)}</div>}
+      actions={tab === 'utama' && <><Btn onClick={printList} icon="print">Cetak senarai ahli</Btn><a className="btn primary" href={`#/minit/baru?role=${r.id}`}>Jana minit mesyuarat</a></>}>
+      {tab === 'surat' ? <Surat role={r} onCount={setNSurat} /> : <>
       <div className="grid g4">
         <Stat dark k="Ahli murid" v={murid.length} />
         <Stat k="Guru / AJK" v={guru.length} />
@@ -50,6 +55,7 @@ export default function Tugas({ params }) {
       </div>
       {mem && <MemberModal kind={mem} role={r} students={students.data || []} onClose={() => setMem(null)} onDone={() => { setMem(null); d.reload(); }} />}
       {act && <ActModal role={r} onClose={() => setAct(false)} onDone={() => { setAct(false); d.reload(); }} />}
+      </>}
     </Page>
   );
 }

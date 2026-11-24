@@ -83,4 +83,55 @@ info();setInterval(info,8000);
 </body></html>`;
 }
 
-module.exports = { phonePage };
+/** Halaman telefon "Snap Surat" — ambil gambar setiap halaman surat; komputer menggabungkannya menjadi satu PDF. */
+function letterPage({ token }) {
+  return `<!doctype html>
+<html lang="ms"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141414"><title>MyKlas Snap Surat</title>
+<style>
+:root{--ink:#141414;--gold:#C9A227;--paper:#FAF8F3;--line:#E7E2D8;--mut:#5E5A52}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--paper);color:var(--ink);-webkit-tap-highlight-color:transparent}
+header{background:var(--ink);color:#fff;padding:14px 16px;position:sticky;top:0}.logo{font-weight:700;font-size:20px}.logo b{color:var(--gold)}.sub{font-size:12px;color:#bdbdbd}
+main{padding:16px;display:flex;flex-direction:column;gap:14px;max-width:560px;margin:0 auto}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px}
+.big{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:72px;border:0;border-radius:16px;background:var(--gold);color:var(--ink);font:inherit;font-size:20px;font-weight:700;cursor:pointer}
+.big[aria-disabled=true]{opacity:.55}.alt{display:block;text-align:center;margin-top:10px;font-size:14px;color:var(--mut)}
+.n{font-size:40px;font-weight:800;font-variant-numeric:tabular-nums}.mut{color:var(--mut);font-size:13px}
+.msg{border-radius:12px;padding:12px 14px;font-size:14px;display:none}.msg.ok{display:block;background:#E3F9EC;color:#0B5D2E}.msg.err{display:block;background:#FFF1EB;color:#9A3412}
+.tips{margin:0;padding-left:18px;font-size:13px;color:#4A463F;line-height:1.6}
+.spin{display:inline-block;width:20px;height:20px;border:3px solid rgba(20,20,20,.25);border-top-color:var(--ink);border-radius:50%;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}footer{text-align:center;font-size:11px;color:#8F8F8F;padding:18px}
+</style></head><body>
+<header><div class="logo">My<b>Klas</b> Snap Surat</div><div class="sub">Gambar setiap halaman · digabung menjadi satu PDF di komputer</div></header>
+<main>
+<section class="card" aria-live="polite"><span class="mut">Halaman diterima komputer</span><div class="n" id="n">0</div></section>
+<label class="big" id="shoot" for="cam"><span id="shootTxt">Snap halaman 1</span></label>
+<input id="cam" type="file" accept="image/*" capture="environment">
+<label class="alt" for="pick">atau pilih gambar sedia ada</label><input id="pick" type="file" accept="image/*" multiple>
+<div class="msg" id="msg" role="status"></div>
+<section class="card"><strong style="font-size:15px">Petua</strong><ul class="tips">
+<li>Letak surat di atas meja rata yang gelap, pegang telefon selari dengan kertas.</li>
+<li>Snap halaman mengikut turutan: 1, 2, 3…</li>
+<li>Selesai? Kembali ke komputer, semak halaman dan tekan <b>Seterusnya</b>.</li></ul></section>
+</main>
+<footer>© 2026 MyKlas · Ts Abd Rahman · Gambar dihantar terus ke komputer guru dalam rangkaian yang sama.</footer>
+<script>
+const T=${JSON.stringify(token)};const $=id=>document.getElementById(id);let busy=false,n=0;
+function label(){$('shootTxt').textContent='Snap halaman '+(n+1)}
+function msg(k,t){const m=$('msg');m.className='msg '+k;m.textContent=t}
+async function shrink(file){const max=2200;try{const bmp=await createImageBitmap(file,{imageOrientation:'from-image'});const k=Math.min(1,max/Math.max(bmp.width,bmp.height));
+const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+return await new Promise(r=>c.toBlob(r,'image/jpeg',0.88))}catch(e){return file}}
+async function send(files){if(busy||!files||!files.length)return;busy=true;$('shoot').setAttribute('aria-disabled','true');
+for(const f of files){$('shootTxt').innerHTML='<span class=spin></span> Menghantar…';
+try{const r=await fetch('/api/'+T+'/page',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:await shrink(f)});const j=await r.json();
+if(!j.ok){msg('err',j.error||'Tidak berjaya');break}n=j.n;$('n').textContent=n;msg('ok','✓ Halaman '+n+' diterima. Snap halaman seterusnya, atau kembali ke komputer.');navigator.vibrate&&navigator.vibrate(60)}
+catch(e){msg('err','Tidak dapat menghubungi komputer. Pastikan telefon & komputer dalam Wi-Fi yang sama dan MyKlas masih terbuka.');break}}
+busy=false;$('shoot').setAttribute('aria-disabled','false');label();$('cam').value='';$('pick').value=''}
+$('cam').addEventListener('change',e=>send([...e.target.files]));$('pick').addEventListener('change',e=>send([...e.target.files]));
+fetch('/api/'+T+'/info').then(r=>r.json()).then(j=>{if(j.ok){n=j.n;$('n').textContent=n;label()}else msg('err',j.error)}).catch(()=>{});
+</script></body></html>`;
+}
+
+module.exports = { phonePage, letterPage };

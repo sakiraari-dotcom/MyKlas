@@ -11,6 +11,7 @@ const { formSvg } = require('./omr/form-svg');
 const { detect, grade: gradeOmr } = require('./omr/detect');
 const { parseKey } = require('./license');
 const PJ = require('./pajsk');
+const LT = require('./letters');
 
 class ApiError extends Error { constructor(msg, code = 'ralat') { super(msg); this.code = code; } }
 
@@ -109,7 +110,132 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
       members: q('SELECT * FROM role_members WHERE role_id=? ORDER BY kind DESC, name').all(id),
       activities: q('SELECT * FROM role_activities WHERE role_id=? ORDER BY date DESC').all(id),
       minutes: q('SELECT id,title,bil,date,status FROM minutes WHERE role_id=? ORDER BY date DESC').all(id),
+      letters: q('SELECT COUNT(*) n FROM letters WHERE role_id=?').get(id).n,
     };
+  };
+
+  // ---------- Tugas Saya: surat rasmi JPN / PPD / KPM ----------
+  const letterDir = () => ensureDir(path.join(dataDir, 'surat'));
+  const snaps = new Map(); // token → { dir, pages:[{file, turns}] } — halaman snap telefon sebelum disimpan
+  const tokOk = (t) => /^[A-Za-z0-9_-]{6,40}$/.test(String(t || ''));
+  const snapOf = (token, create) => {
+    if (!tokOk(token)) throw new ApiError('Sesi snap tidak sah');
+    let s = snaps.get(token);
+    if (!s && create) { s = { dir: ensureDir(path.join(letterDir(), 'tmp', token)), pages: [], seq: 0 }; snaps.set(token, s); }
+    if (!s) throw new ApiError('Tiada halaman diterima daripada telefon');
+    return s;
+  };
+  const dataUrl = (buf) => 'data:image/jpeg;base64,' + buf.toString('base64');
+  const letterRow = (l) => {
+    const f = path.join(letterDir(), l.file);
+    const act = l.activity_id ? q('SELECT title FROM role_activities WHERE id=?').get(l.activity_id) : null;
+    return { ...l, exists: fs.existsSync(f), path: f, name: LT.fileName(l), senderLong: LT.SENDER_LONG[l.sender] || l.sender, activity: act ? act.title : null };
+  };
+  const letterEvent = (l) => {
+    if (l.event_id) { q('DELETE FROM events WHERE id=?').run(l.event_id); l.event_id = null; }
+    if (l.due_date && l.remind) l.event_id = H['events.add']({ title: `Surat ${l.sender}: ${l.title}`, type: 'Tarikh akhir', date: l.due_date, all_day: 1, remind_days: 3, source: `surat:${l.id}` }).id;
+    q('UPDATE letters SET event_id=? WHERE id=?').run(l.event_id || null, l.id);
+  };
+  const cleanLetter = (a) => {
+    const title = String(a.title || '').trim().slice(0, 200);
+    if (!title) throw new ApiError('Perkara surat diperlukan');
+    const d = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? v : null);
+    return { title, sender: LT.SENDERS.includes(a.sender) ? a.sender : 'Lain-lain', ref: String(a.ref || '').trim().slice(0, 120) || null, letter_date: d(a.letter_date), recv_date: d(a.recv_date) || iso(), due_date: d(a.due_date), activity_id: a.activity_id ? Number(a.activity_id) : null };
+  };
+
+  H['letters.list'] = ({ role_id }) => { need('tugasSaya'); return q('SELECT * FROM letters WHERE role_id=? ORDER BY COALESCE(letter_date, recv_date) DESC, id DESC').all(role_id).map(letterRow); };
+  /** Satu halaman daripada telefon (atau gambar dipilih) — disimpan sementara sehingga surat disimpan. */
+  H['letters.snapPage'] = ({ token, image }) => {
+    const s = snapOf(token, true);
+    if (s.pages.length >= 30) throw new ApiError('Maksimum 30 halaman bagi satu surat');
+    const buf = LT.processPhoto(Buffer.isBuffer(image) ? image : Buffer.from(image.base64 ? image.base64 : image, image.base64 ? 'base64' : undefined));
+    const file = path.join(s.dir, `${++s.seq}.jpg`); fs.writeFileSync(file, buf);
+    s.pages.push({ file, turns: 0 });
+    emit('surat', { token, n: s.pages.length });
+    return { n: s.pages.length };
+  };
+  /** Gambar dari komputer (dinyahkod oleh proses utama: JPEG/PNG base64 atau RGBA mentah HEIC). */
+  H['letters.addImages'] = ({ token, images = [] }) => {
+    const s = snapOf(token, true);
+    for (const im of images) {
+      if (im.error) continue;
+      const input = im.raw ? { raw: { width: im.raw.width, height: im.raw.height, base64: im.raw.base64 } } : Buffer.from(im.base64, 'base64');
+      const file = path.join(s.dir, `${++s.seq}.jpg`); fs.writeFileSync(file, LT.processPhoto(input)); s.pages.push({ file, turns: 0 });
+    }
+    return { n: s.pages.length };
+  };
+  H['letters.snapPages'] = ({ token, clean = true }) => {
+    const s = snaps.get(token); if (!s) return [];
+    return s.pages.map((p, i) => ({ i, thumb: dataUrl(LT.processPhoto(fs.readFileSync(p.file), { turns: p.turns, clean, max: 320, quality: 70 })) }));
+  };
+  H['letters.snapEdit'] = ({ token, i, op }) => {
+    const s = snapOf(token); const p = s.pages[i]; if (!p) throw new ApiError('Halaman tidak dijumpai');
+    if (op === 'rotate') p.turns = (p.turns + 1) % 4;
+    else if (op === 'remove') { s.pages.splice(i, 1); try { fs.unlinkSync(p.file); } catch { /* abaikan */ } }
+    else if (op === 'up' && i > 0) { s.pages.splice(i, 1); s.pages.splice(i - 1, 0, p); }
+    return { n: s.pages.length };
+  };
+  H['letters.snapDiscard'] = ({ token }) => { const s = snaps.get(token); if (s) { fs.rmSync(s.dir, { recursive: true, force: true }); snaps.delete(token); } return true; };
+
+  /** Simpan surat: pdf (base64) ATAU token (halaman snap / gambar) → satu fail PDF. */
+  H['letters.add'] = (a) => {
+    need('tugasSaya');
+    const role = q('SELECT id FROM roles WHERE id=?').get(a.role_id); if (!role) throw new ApiError('Tugasan tidak dijumpai');
+    const f = cleanLetter(a);
+    let pdf, source, thumb = null, pages;
+    if (a.pdf) {
+      pdf = Buffer.from(a.pdf, 'base64'); const info = LT.pdfInfo(pdf);
+      if (!info) throw new ApiError('Fail ini bukan PDF yang sah');
+      if (pdf.length > 25 * 1024 * 1024) throw new ApiError('Fail PDF terlalu besar (maksimum 25 MB)');
+      source = 'pdf'; pages = info.pages;
+    } else {
+      const s = snapOf(a.token);
+      if (!s.pages.length) throw new ApiError('Tiada halaman untuk disimpan');
+      const clean = a.clean !== false;
+      const jp = s.pages.map((p) => LT.processPhoto(fs.readFileSync(p.file), { turns: p.turns, clean }));
+      pdf = LT.imagesToPdf(jp, { title: f.title }); source = a.source === 'gambar' ? 'gambar' : 'snap'; pages = jp.length;
+      thumb = dataUrl(LT.processPhoto(fs.readFileSync(s.pages[0].file), { turns: s.pages[0].turns, clean, max: 420, quality: 72 }));
+    }
+    const file = `${crypto.randomBytes(8).toString('hex')}.pdf`;
+    fs.writeFileSync(path.join(letterDir(), file), pdf);
+    const id = q('INSERT INTO letters(role_id,title,sender,ref,letter_date,recv_date,due_date,activity_id,source,pages,size,file,thumb) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(a.role_id, f.title, f.sender, f.ref, f.letter_date, f.recv_date, f.due_date, f.activity_id, source, pages, pdf.length, file, thumb).lastInsertRowid;
+    letterEvent({ id, ...f, remind: a.remind !== false });
+    if (a.token) H['letters.snapDiscard']({ token: a.token });
+    return letterRow(q('SELECT * FROM letters WHERE id=?').get(id));
+  };
+  H['letters.update'] = ({ id, remind, ...a }) => {
+    need('tugasSaya');
+    const l = q('SELECT * FROM letters WHERE id=?').get(id); if (!l) throw new ApiError('Surat tidak dijumpai');
+    const f = cleanLetter({ ...l, ...a });
+    q('UPDATE letters SET title=?,sender=?,ref=?,letter_date=?,recv_date=?,due_date=?,activity_id=? WHERE id=?').run(f.title, f.sender, f.ref, f.letter_date, f.recv_date, f.due_date, f.activity_id, id);
+    letterEvent({ ...l, ...f, remind: remind !== undefined ? remind : !!l.event_id });
+    return letterRow(q('SELECT * FROM letters WHERE id=?').get(id));
+  };
+  H['letters.remove'] = ({ id }) => {
+    need('tugasSaya');
+    const l = q('SELECT * FROM letters WHERE id=?').get(id); if (!l) return true;
+    if (l.event_id) q('DELETE FROM events WHERE id=?').run(l.event_id);
+    q('DELETE FROM letters WHERE id=?').run(id);
+    try { fs.unlinkSync(path.join(letterDir(), l.file)); } catch { /* abaikan */ }
+    return true;
+  };
+  H['letters.file'] = ({ id }) => {
+    const l = q('SELECT * FROM letters WHERE id=?').get(id); if (!l) throw new ApiError('Surat tidak dijumpai');
+    const f = path.join(letterDir(), l.file);
+    if (!fs.existsSync(f)) throw new ApiError('Fail surat tiada dalam komputer ini — muat turun semula daripada Google Drive', 'tiada-fail');
+    return { name: LT.fileName(l), base64: fs.readFileSync(f).toString('base64') };
+  };
+  /** Untuk Google Drive: laluan fail tempatan, folder & nama dalam Drive. */
+  H['letters.driveInfo'] = ({ id }) => {
+    const l = q('SELECT l.*, r.name role_name FROM letters l JOIN roles r ON r.id=l.role_id WHERE l.id=?').get(id); if (!l) throw new ApiError('Surat tidak dijumpai');
+    return { id: l.id, path: path.join(letterDir(), l.file), folder: `Surat Rasmi/${String(l.role_name).replace(/[\\/]+/g, '-').trim()}`, name: l.drive_name || LT.fileName(l), uploaded: !!l.drive_at };
+  };
+  H['letters.setDrive'] = ({ id, name }) => { q("UPDATE letters SET drive_at=datetime('now'), drive_name=COALESCE(?,drive_name) WHERE id=?").run(name || null, id); emit('surat', { id, drive: true }); return true; };
+  H['letters.restoreFile'] = ({ id, base64 }) => {
+    const l = q('SELECT * FROM letters WHERE id=?').get(id); if (!l) throw new ApiError('Surat tidak dijumpai');
+    const buf = Buffer.from(base64, 'base64'); if (!LT.isPdf(buf)) throw new ApiError('Fail daripada Drive bukan PDF');
+    fs.writeFileSync(path.join(letterDir(), l.file), buf); return true;
   };
   H['roles.addMember'] = ({ role_id, name, position, kind = 'murid', student_id }) => {
     need('tugasSaya');

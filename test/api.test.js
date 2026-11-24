@@ -424,3 +424,55 @@ test('PAJSK: pemarkahan ikut Garis Panduan SR & skor kelas', async () => {
   const ex = await api.call('pajsk.exportRows', { class_id: c });
   assert.strictEqual(ex[0]['Markah (/100)'], 77.27);
 });
+
+test('Surat JPN/PPD: snap halaman → PDF, muat naik PDF, peringatan tarikh tindakan, padam', async () => {
+  const { api, db } = setup();
+  await api.call('license.startTrial');
+  const { id: rid } = await api.call('roles.add', { cat: 'persatuan', name: 'Persatuan Sains & Matematik', post: 'Penasihat' });
+  const jpeg = require('jpeg-js');
+  const w = 600, h = 800, px = Buffer.alloc(w * h * 4, 200); for (let i = 3; i < px.length; i += 4) px[i] = 255;
+  const photo = jpeg.encode({ width: w, height: h, data: px }, 85).data;
+  // dua halaman daripada telefon, satu dipusing, kemudian disusun semula
+  await api.call('letters.snapPage', { token: 'tokenUjian1', image: photo });
+  assert.deepStrictEqual(await api.call('letters.snapPage', { token: 'tokenUjian1', image: photo }), { n: 2 });
+  await api.call('letters.snapEdit', { token: 'tokenUjian1', i: 1, op: 'rotate' });
+  await api.call('letters.snapEdit', { token: 'tokenUjian1', i: 1, op: 'up' });
+  const thumbs = await api.call('letters.snapPages', { token: 'tokenUjian1' });
+  assert.strictEqual(thumbs.length, 2); assert.match(thumbs[0].thumb, /^data:image\/jpeg;base64,/);
+  await assert.rejects(api.call('letters.add', { role_id: rid, title: '', token: 'tokenUjian1' }), /Perkara/);
+  const l = await api.call('letters.add', { role_id: rid, title: 'Pertandingan Robotik Peringkat Daerah', sender: 'PPD', ref: 'PPD.600-1/4 (18)', letter_date: '2026-11-01', due_date: '2026-11-20', token: 'tokenUjian1' });
+  assert.strictEqual(l.pages, 2); assert.strictEqual(l.source, 'snap'); assert.ok(l.exists); assert.ok(l.thumb);
+  assert.strictEqual(l.name, '2026-11-01 PPD Pertandingan Robotik Peringkat Daerah.pdf');
+  const f = await api.call('letters.file', { id: l.id });
+  const pdf = Buffer.from(f.base64, 'base64');
+  assert.strictEqual(pdf.subarray(0, 5).toString(), '%PDF-');
+  assert.strictEqual(require('../src/core/letters').pdfInfo(pdf).pages, 2);
+  assert.ok(/\/Width 800 \/Height 600/.test(pdf.toString('latin1')), 'halaman dipusing menjadi landskap');
+  // sesi snap dibersihkan selepas disimpan
+  assert.deepStrictEqual(await api.call('letters.snapPages', { token: 'tokenUjian1' }), []);
+  // peringatan 3 hari sebelum tarikh tindakan
+  const ev = db.prepare('SELECT * FROM events WHERE source=?').get(`surat:${l.id}`);
+  assert.strictEqual(ev.date, '2026-11-20'); assert.strictEqual(ev.remind_days, 3); assert.match(ev.title, /Surat PPD: Pertandingan Robotik/);
+  // PDF dimuat naik
+  await assert.rejects(api.call('letters.add', { role_id: rid, title: 'X', pdf: Buffer.from('bukan pdf').toString('base64') }), /bukan PDF/);
+  const p2 = await api.call('letters.add', { role_id: rid, title: 'Garis Panduan Kelab', sender: 'KPM', pdf: pdf.toString('base64'), remind: false, due_date: '2026-12-01' });
+  assert.strictEqual(p2.source, 'pdf'); assert.strictEqual(p2.pages, 2);
+  assert.strictEqual(db.prepare('SELECT COUNT(*) n FROM events WHERE source=?').get(`surat:${p2.id}`).n, 0);
+  const list = await api.call('letters.list', { role_id: rid });
+  assert.deepStrictEqual(list.map((x) => x.title), ['Garis Panduan Kelab', 'Pertandingan Robotik Peringkat Daerah']);
+  assert.strictEqual((await api.call('roles.detail', { id: rid })).letters, 2);
+  // ubah: buang tarikh tindakan → peringatan dipadam
+  const u = await api.call('letters.update', { id: l.id, due_date: '' });
+  assert.strictEqual(u.due_date, null);
+  assert.strictEqual(db.prepare('SELECT COUNT(*) n FROM events WHERE source=?').get(`surat:${l.id}`).n, 0);
+  // Drive: maklumat folder & tanda disalin
+  const di = await api.call('letters.driveInfo', { id: l.id });
+  assert.strictEqual(di.folder, 'Surat Rasmi/Persatuan Sains & Matematik');
+  await api.call('letters.setDrive', { id: l.id, name: di.name });
+  assert.ok((await api.call('letters.list', { role_id: rid })).find((x) => x.id === l.id).drive_at);
+  // padam
+  const file = di.path;
+  await api.call('letters.remove', { id: l.id });
+  assert.strictEqual(fs.existsSync(file), false);
+  assert.strictEqual((await api.call('letters.list', { role_id: rid })).length, 1);
+});

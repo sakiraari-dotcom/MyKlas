@@ -255,14 +255,14 @@ export async function toJpeg(item, max = 1600, q = 0.82) {
 }
 
 /** Proses senarai gambar → { photos: [dataURL JPEG], errors: [mesej] } */
-async function processImages(items) {
+export async function processImages(items) {
   const photos = [], errors = [];
   for (const it of items) { try { photos.push(await toJpeg(it)); } catch (e) { errors.push(e.message); } }
   return { photos, errors };
 }
 
 /** Fail yang diseret masuk (FileList) → gambar JPEG. HEIC dinyahkod oleh proses utama. */
-async function readDropped(files, max) {
+export async function readDropped(files, max) {
   const items = [];
   for (const f of [...files].slice(0, max)) {
     if (f.size > 40 * 1024 * 1024) { items.push({ name: f.name, error: 'Fail terlalu besar (lebih 40 MB)' }); continue; }

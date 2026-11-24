@@ -10,6 +10,7 @@
 //   MyKlas/Laporan PBD   — eksport PBD (Excel)
 //   MyKlas/Peperiksaan   — keputusan peperiksaan (Excel)
 //   MyKlas/Kad & Slip    — kad bintang, kad matrik, slip ibu bapa (PDF)
+//   MyKlas/Surat Rasmi/<tugas> — surat JPN / PPD / KPM (PDF) daripada Tugas Saya
 
 const http = require('http');
 const crypto = require('crypto');
@@ -18,10 +19,10 @@ const os = require('os');
 const path = require('path');
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
-const FOLDERS = ['Sandaran', 'OPR', 'Laporan PBD', 'Peperiksaan', 'Kad & Slip'];
-const CONTENT_OF = { Sandaran: 'db', OPR: 'opr', 'Laporan PBD': 'pbd', Peperiksaan: 'pbd', 'Kad & Slip': 'kad' };
+const FOLDERS = ['Sandaran', 'OPR', 'Laporan PBD', 'Peperiksaan', 'Kad & Slip', 'Surat Rasmi'];
+const CONTENT_OF = { Sandaran: 'db', OPR: 'opr', 'Laporan PBD': 'pbd', Peperiksaan: 'pbd', 'Kad & Slip': 'kad', 'Surat Rasmi': 'surat' };
 const KEEP_BACKUPS = 14;
-const DEFAULT_CFG = { auto: true, encrypt: false, wifiOnly: false, content: { db: true, opr: true, pbd: true, kad: false } };
+const DEFAULT_CFG = { auto: true, encrypt: false, wifiOnly: false, content: { db: true, opr: true, pbd: true, kad: false, surat: true } };
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 
 // ---------- Penyulitan sandaran (AES-256-GCM, kunci daripada kata laluan melalui scrypt) ----------
@@ -180,9 +181,8 @@ class DriveSync {
     } while (pageToken);
     return out;
   }
-  async _folder(name, parent) {
+  async _folder(name, parent, key = parent ? name : 'MyKlas') {
     const cache = this.getS('driveFolders', {}) || {};
-    const key = parent ? name : 'MyKlas';
     if (cache[key]) return cache[key];
     const q = `mimeType='${FOLDER_MIME}' and name='${name.replace(/'/g, "\\'")}' and trashed=false${parent ? ` and '${parent}' in parents` : ''}`;
     const found = await this._list(q, 'files(id)');
@@ -194,7 +194,19 @@ class DriveSync {
     this.setS('driveFolders', { ...(this.getS('driveFolders', {}) || {}), [key]: id });
     return id;
   }
-  async _sub(name) { return this._folder(name, await this._folder('MyKlas')); }
+  /** Subfolder dalam MyKlas; boleh bersarang, cth. 'Surat Rasmi/Persatuan Sains & Matematik'. */
+  async _sub(name) {
+    let id = await this._folder('MyKlas'); const segs = String(name).split('/').filter(Boolean);
+    for (let i = 0; i < segs.length; i++) id = await this._folder(segs[i], id, i ? segs.slice(0, i + 1).join('/') : segs[0]);
+    return id;
+  }
+  /** Muat turun fail ikut nama dalam MyKlas/<folder> (cth. surat yang tiada dalam komputer baharu). */
+  async downloadByName(folder, name) {
+    const sub = await this._sub(folder);
+    const f = (await this._list(`'${sub}' in parents and trashed=false and name='${String(name).replace(/'/g, "\\'")}'`))[0];
+    if (!f) throw new DriveError('Fail tidak dijumpai dalam Google Drive');
+    return this._req(`${this.ep.api}/files/${encodeURIComponent(f.id)}?alt=media`, {}, true);
+  }
 
   /** Muat naik satu fail ke MyKlas/<subfolder>. */
   async upload(file, subfolder = 'Sandaran', mime = 'application/octet-stream', name, data) {
@@ -284,7 +296,7 @@ class DriveSync {
     if (!Q.length) return 0;
     const left = []; let n = 0;
     for (const it of Q) {
-      try { if (fs.existsSync(it.file)) { await this.upload(it.file, it.folder, it.mime, it.name); n++; } }
+      try { if (fs.existsSync(it.file)) { await this.upload(it.file, it.folder, it.mime, it.name); n++; if (this.onUploaded) this.onUploaded(it); } }
       catch (e) { if (e.code === 'offline') left.push(it); }
     }
     this.setS('driveQueue', left);
@@ -292,19 +304,19 @@ class DriveSync {
   }
 
   /** Salin fail yang guru simpan (PDF/Excel) ke folder Drive yang sepadan, jika kandungan itu dihidupkan. */
-  async mirror(file, folder, mime) {
-    const st = this.status(); const c = this.cfg();
-    if (!st.connected || !FOLDERS.includes(folder) || !c.content[CONTENT_OF[folder]]) return null;
+  async mirror(file, folder, mime, name = path.basename(file), meta) {
+    const st = this.status(); const c = this.cfg(); const top = String(folder || '').split('/')[0];
+    if (!st.connected || !FOLDERS.includes(top) || !c.content[CONTENT_OF[top]]) return null;
     // salin ke folder tempatan MyKlas supaya fail masih ada jika perlu dicuba semula
     const keep = path.join(os.tmpdir(), 'myklas-drive', `${Date.now()}-${path.basename(file)}`);
     fs.mkdirSync(path.dirname(keep), { recursive: true }); fs.copyFileSync(file, keep);
     try {
-      await this.upload(keep, folder, mime, path.basename(file));
-      this.log(`${path.basename(file)} → ${folder}`);
+      await this.upload(keep, folder, mime, name);
+      this.log(`${name} → ${folder}`);
       return true;
     } catch (e) {
-      if (e.code === 'offline') { this.queue({ file: keep, folder, mime, name: path.basename(file) }); this.log('Tiada internet — akan cuba semula', 'tangguh'); return false; }
-      this.log(`${path.basename(file)}: ${e.message}`, 'gagal');
+      if (e.code === 'offline') { this.queue({ file: keep, folder, mime, name, meta }); this.log('Tiada internet — akan cuba semula', 'tangguh'); return false; }
+      this.log(`${name}: ${e.message}`, 'gagal');
       return false;
     }
   }

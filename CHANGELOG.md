@@ -2,6 +2,35 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.2.2 · Tugas Saya: Surat JPN / PPD (ikut mockup 23)
+- **Tab baharu "Surat JPN / PPD"** dalam setiap halaman Tugas Saya, di sebelah tab "Ahli, Aktiviti & Minit". Surat rasmi daripada JPN, PPD, KPM atau sekolah disimpan bagi tugas itu.
+- **Snap dari telefon:**
+  - guru imbas kod QR (Wi-Fi atau hotspot yang sama, seperti Imbas OMR), dan halaman **MyKlas Snap Surat** dibuka dalam pelayar telefon;
+  - guru snap setiap halaman, dan setiap halaman terus muncul di komputer;
+  - halaman boleh dipusing 90°, dialih ke depan atau dibuang;
+  - pilihan **Jelaskan tulisan (hitam-putih)** memutihkan latar kertas;
+  - semua halaman **digabung menjadi satu PDF** (A4).
+  - Boleh juga pilih gambar dari komputer, termasuk HEIC iPhone.
+- **Muat naik PDF:** seret atau pilih fail PDF, maksimum 25 MB.
+- **Butiran surat:**
+  - Daripada (JPN / PPD / KPM / Sekolah / Lain-lain);
+  - Perkara, No. rujukan, Tarikh surat;
+  - **Tindakan sebelum**, dengan **peringatan 3 hari sebelum** di Papan Pemuka dan notifikasi Windows;
+  - **kaitan dengan aktiviti** tugas.
+- **Senarai surat:**
+  - tapisan JPN / PPD / KPM / Sekolah dan carian;
+  - kad Jumlah surat, Perlu tindakan (14 hari) dan Salinan Google Drive;
+  - pratonton PDF;
+  - butang Buka (aplikasi PDF Windows), Simpan salinan, Ubah butiran dan Padam.
+- **Sandaran Google Drive:**
+  - setiap surat disalin automatik ke **MyKlas › Surat Rasmi › nama tugas**;
+  - jika tiada internet, salinan ditangguh dan surat ditanda "disalin" selepas berjaya dimuat naik;
+  - di komputer baharu, butang **Muat turun daripada Google Drive** memulihkan fail surat;
+  - tetapan kandungan baharu "Surat rasmi" di skrin Sync Google Drive (hidup secara lalai).
+- Pangkalan data: migrasi 8 (`letters`). Fail surat disimpan dalam folder data MyKlas (`surat/`).
+- Pembetulan kecil: pautan "← Profil & Tugasan" di halaman tugas.
+- Ujian automatik baharu untuk surat (snap → PDF, peringatan, padam) dan salinan Google Drive (folder bersarang, tangguh, muat turun semula).
+
 ## 1.2.1 · Kelas Saya: PAJSK untuk guru kelas (ikut mockup 22d)
 - **Tab & menu baharu "PAJSK"** di bawah KELAS SAYA (hanya guru kelas). Markah kokurikulum diisi untuk setiap murid kelas, mengikut Garis Panduan PAJSK Sekolah Rendah.
 - **Ringkasan kelas:**

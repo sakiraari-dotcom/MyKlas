@@ -18,6 +18,18 @@ function isMetered() {
 
 function createDriveService({ drive, api, emit = () => {}, restoreFromFile }) {
   const push = () => emit('drive', drive.status());
+  // Surat yang tertangguh (tiada internet) ditanda "disalin" bila berjaya dimuat naik kemudian
+  drive.onUploaded = (it) => { if (it.meta && it.meta.letter) api.call('letters.setDrive', { id: it.meta.letter, name: it.name }).catch(() => {}); };
+
+  /** Salin satu surat ke MyKlas/Surat Rasmi/<tugas>. Pulangkan true (disalin), false (ditangguh) atau null (Drive tidak disambung / dimatikan). */
+  async function mirrorLetter(id) {
+    const d = await api.call('letters.driveInfo', { id });
+    if (d.uploaded || !fs.existsSync(d.path)) return d.uploaded || null;
+    const ok = await drive.mirror(d.path, d.folder, 'application/pdf', d.name, { letter: id });
+    if (ok) await api.call('letters.setDrive', { id, name: d.name });
+    push();
+    return ok;
+  }
 
   /** Satu kitaran sync: sandaran pangkalan data (jika dipilih) + fail tertangguh. */
   async function sync(manual) {
@@ -70,6 +82,14 @@ function createDriveService({ drive, api, emit = () => {}, restoreFromFile }) {
       drive.log('Data dipulihkan daripada sandaran Drive');
       return restoreFromFile(tmp);
     },
+    'letters.mirror': ({ id }) => mirrorLetter(id),
+    /** Komputer baharu / selepas pulih sandaran: muat turun semula fail surat daripada Drive. */
+    'letters.fetchDrive': async ({ id }) => {
+      const d = await api.call('letters.driveInfo', { id });
+      const buf = await drive.downloadByName(d.folder, d.name);
+      await api.call('letters.restoreFile', { id, base64: buf.toString('base64') });
+      return true;
+    },
     'drive.uploadPdf': async ({ base64, name, folder = 'OPR' }) => {
       const os = require('os'); const path = require('path');
       const f = path.join(os.tmpdir(), name); fs.writeFileSync(f, Buffer.from(base64, 'base64'));
@@ -85,7 +105,7 @@ function createDriveService({ drive, api, emit = () => {}, restoreFromFile }) {
     drive.mirror(file, folder, mime).then(push).catch(() => {});
   }
 
-  return { sync, autoSync, handlers, mirror };
+  return { sync, autoSync, handlers, mirror, mirrorLetter };
 }
 
 module.exports = { createDriveService, isMetered };

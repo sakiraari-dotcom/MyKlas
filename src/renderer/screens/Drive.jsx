@@ -10,7 +10,7 @@ const tsLong = (ms) => { const d = new Date(ms); const h = d.getHours(); return 
 const dateLong = (ms) => { const d = new Date(ms); return `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`; };
 const mb = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(0, Math.round(b / 1024))} KB`);
 const LOG = { ok: ['Berjaya', 'var(--ok-bg)', 'var(--ok)'], tangguh: ['Ditangguh', 'var(--gold-tt)', 'var(--link)'], gagal: ['Gagal', 'var(--warn-bg)', 'var(--warn)'] };
-const FOLDER_UNIT = { Sandaran: 'fail', OPR: 'PDF', 'Laporan PBD': 'Excel', Peperiksaan: 'Excel', 'Kad & Slip': 'PDF' };
+const FOLDER_UNIT = { Sandaran: 'fail', OPR: 'PDF', 'Laporan PBD': 'Excel', Peperiksaan: 'Excel', 'Kad & Slip': 'PDF', 'Surat Rasmi': 'folder tugas' };
 const H2 = { margin: 0, fontSize: 16 };
 const PANEL = { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden' };
 const PH = { padding: '16px 20px', borderBottom: '1px solid var(--line-2)' };
@@ -91,7 +91,7 @@ export default function Drive() {
                 </div>
                 <div style={{ padding: '12px 20px 18px', display: 'flex', flexDirection: 'column', fontSize: 14 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', fontWeight: 700 }}><FolderIcon />MyKlas</div>
-                  {(ov ? ov.folders : ['Sandaran', 'OPR', 'Laporan PBD', 'Peperiksaan', 'Kad & Slip'].map((name) => ({ name }))).map((f) => {
+                  {(ov ? ov.folders : ['Sandaran', 'OPR', 'Laporan PBD', 'Peperiksaan', 'Kad & Slip', 'Surat Rasmi'].map((name) => ({ name }))).map((f) => {
                     const off = f.kind && cfg.content && cfg.content[f.kind] === false;
                     return (
                       <div key={f.name} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 0 9px 28px', borderTop: '1px solid var(--line-3)', opacity: off ? 0.55 : 1 }}>
@@ -112,7 +112,7 @@ export default function Drive() {
                   {cfg.encrypt && <button type="button" className="linkbtn" onClick={() => setPwForm(true)} style={{ alignSelf: 'flex-start', marginLeft: 27, marginTop: -6, border: 0, background: 'transparent', padding: 0, color: 'var(--link)', fontSize: 12.5, textDecoration: 'underline', cursor: 'pointer' }}>Tukar kata laluan sandaran</button>}
                   <label className="check" style={{ minHeight: 36 }}><input type="checkbox" checked={!!cfg.wifiOnly} onChange={(e) => setCfg({ wifiOnly: e.target.checked })} />Sync melalui Wi-Fi sahaja (jimat data)</label>
                   <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.8, color: 'var(--mut)', paddingTop: 8 }}>Kandungan</span>
-                  {[['db', 'Pangkalan data penuh (sandaran)'], ['opr', 'OPR (PDF)'], ['pbd', 'Laporan PBD & peperiksaan (Excel)'], ['kad', 'Kad bintang, kad matrik & slip (PDF)']].map(([k, l]) => (
+                  {[['db', 'Pangkalan data penuh (sandaran)'], ['opr', 'OPR (PDF)'], ['pbd', 'Laporan PBD & peperiksaan (Excel)'], ['kad', 'Kad bintang, kad matrik & slip (PDF)'], ['surat', 'Surat rasmi JPN / PPD — Tugas Saya (PDF)']].map(([k, l]) => (
                     <label key={k} className="check"><input type="checkbox" checked={!!cfg.content[k]} onChange={(e) => setCfg({ content: { [k]: e.target.checked } })} />{l}</label>
                   ))}
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, paddingTop: 8 }}>

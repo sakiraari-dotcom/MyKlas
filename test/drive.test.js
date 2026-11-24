@@ -85,7 +85,7 @@ test('Drive: hanya 14 sandaran terkini disimpan; ringkasan folder & saiz', async
     for (let i = 0; i < 16; i++) await svc.sync(true);
     assert.strictEqual(g.inFolder('Sandaran').length, 14);
     const o = await svc.handlers['drive.overview']();
-    assert.deepStrictEqual(o.folders.map((f) => f.name), ['Sandaran', 'OPR', 'Laporan PBD', 'Peperiksaan', 'Kad & Slip']);
+    assert.deepStrictEqual(o.folders.map((f) => f.name), ['Sandaran', 'OPR', 'Laporan PBD', 'Peperiksaan', 'Kad & Slip', 'Surat Rasmi']);
     assert.strictEqual(o.folders[0].count, 14);
     assert.ok(o.total > 0);
     assert.match(o.link, /drive\.google\.com\/drive\/folders\//);
@@ -176,5 +176,39 @@ test('Drive: guru tidak menanda kotak Drive semasa log masuk → mesej jelas, ti
     const at = drive.getS('driveAuth').access_token; g.state.scopeless.add(at);
     await assert.rejects(svc.sync(true), /TANDA kotak Google Drive/);
     assert.strictEqual(drive.status().connected, false);
+  } finally { await g.close(); }
+});
+
+test('Drive: surat Tugas Saya disalin ke MyKlas/Surat Rasmi/<tugas>; ditangguh bila tiada internet; dimuat turun semula', async () => {
+  const { g, api, drive, svc } = await setup();
+  try {
+    await drive.connect();
+    const { id: rid } = await api.call('roles.add', { cat: 'persatuan', name: 'Kelab Sains', post: 'Penasihat' });
+    const pdf = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Page >> endobj\n%%EOF');
+    const l = await api.call('letters.add', { role_id: rid, title: 'Kuiz Sains', sender: 'JPN', letter_date: '2026-11-12', pdf: pdf.toString('base64') });
+    assert.strictEqual(await svc.handlers['letters.mirror']({ id: l.id }), true);
+    const sub = g.folder('Kelab Sains');
+    assert.ok(sub && sub.parents[0] === g.folder('Surat Rasmi').id, 'folder tugas di dalam Surat Rasmi');
+    assert.strictEqual(g.inFolder('Kelab Sains')[0].name, '2026-11-12 JPN Kuiz Sains.pdf');
+    assert.ok((await api.call('letters.list', { role_id: rid }))[0].drive_at);
+    // tiada internet → ditangguh, ditanda disalin selepas internet kembali
+    const l2 = await api.call('letters.add', { role_id: rid, title: 'Karnival STEM', sender: 'JPN', letter_date: '2026-11-13', pdf: pdf.toString('base64') });
+    g.state.offline = true;
+    drive.setS('driveAuth', { ...drive.getS('driveAuth'), expires: Date.now() + 3600e3 });
+    assert.strictEqual(await svc.handlers['letters.mirror']({ id: l2.id }), false);
+    g.state.offline = false;
+    await drive.flushQueue();
+    await new Promise((r) => setTimeout(r, 50));
+    assert.ok((await api.call('letters.list', { role_id: rid })).find((x) => x.id === l2.id).drive_at, 'ditanda disalin selepas tertangguh');
+    assert.strictEqual(g.inFolder('Kelab Sains').length, 2);
+    // komputer baharu: fail tempatan hilang → muat turun daripada Drive
+    fs.unlinkSync(l.path);
+    assert.strictEqual((await api.call('letters.list', { role_id: rid })).find((x) => x.id === l.id).exists, false);
+    await svc.handlers['letters.fetchDrive']({ id: l.id });
+    assert.ok(fs.readFileSync(l.path).equals(pdf));
+    // kandungan surat dimatikan → tidak disalin
+    drive.setCfg({ content: { surat: false } });
+    const l3 = await api.call('letters.add', { role_id: rid, title: 'Lain', sender: 'PPD', pdf: pdf.toString('base64') });
+    assert.strictEqual(await svc.handlers['letters.mirror']({ id: l3.id }), null);
   } finally { await g.close(); }
 });

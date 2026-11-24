@@ -38,6 +38,7 @@ Untuk aplikasi Desktop, Client secret bukan rahsia sebenar, dan Google sendiri m
   - `OPR`: salinan PDF OPR yang disimpan.
   - `Laporan PBD` dan `Peperiksaan`: salinan eksport Excel.
   - `Kad & Slip`: kad bintang, kad matrik, slip ibu bapa. Dimatikan secara lalai.
+  - `Surat Rasmi/<nama tugas>`: surat JPN / PPD / KPM yang disimpan dalam Tugas Saya (PDF). Dihidupkan secara lalai.
 - **Sync automatik**: sekali sehari bila ada internet (semakan setiap 6 jam dan bila komputer bangun). Fail yang gagal kerana tiada internet dicuba semula.
 - **Wi-Fi sahaja**: sync automatik ditangguh bila Windows melaporkan sambungan bermeter (data mudah alih / hotspot). Butang Sync Sekarang tetap berfungsi.
 - **Sulitkan sandaran**: AES-256-GCM dengan kunci daripada kata laluan guru (scrypt). Tanpa kata laluan, sandaran dalam Drive tidak boleh dibuka.
