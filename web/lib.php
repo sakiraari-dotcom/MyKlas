@@ -258,7 +258,11 @@ function stripe_paid(array $sess): ?array {
         return $out;
     });
     if (!$issued) return $o;
-    $key = issue_key($o);
+    try { $key = issue_key($o); }
+    catch (Throwable $e) { // jangan biar pesanan tersekat "selesai" tanpa key — buka semula supaya webhook dicuba semula oleh Stripe
+        update_order($no, function ($x) { $x['status'] = 'baru'; $x['catatan'] = 'Dibayar (Stripe) tetapi key gagal dijana — semak.'; return $x; });
+        throw $e;
+    }
     $o = update_order($no, function ($x) use ($key) { $x['key'] = $key; return $x; });
     key_email($o);
     $p = packages(settings());
@@ -298,7 +302,7 @@ function e($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'
 function base_url(): string {
     $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
     $dir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
-    if (str_ends_with($dir, '/admin')) $dir = substr($dir, 0, -6);
+    foreach (['/admin', '/api'] as $sub) if (str_ends_with($dir, $sub)) { $dir = substr($dir, 0, -strlen($sub)); break; } // webhook (api/) & admin/ → akar laman
     return ($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . $dir;
 }
 function wa_link(string $num, string $text): string {

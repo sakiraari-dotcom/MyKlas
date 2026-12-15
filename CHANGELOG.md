@@ -2,6 +2,14 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.2.5 · Semakan emel automatik Stripe (pembetulan)
+- **Pautan dalam emel yang dihantar dari webhook** kini betul: `https://domain/pesanan.php?…`, bukan `/api/pesanan.php`. Pautan "Urus di /admin" dan "Muat turun" juga dibetulkan.
+- **Jika penjanaan key gagal selepas bayaran**, pesanan dibuka semula dengan catatan, dan webhook dicuba semula oleh Stripe. Sebelum ini pesanan boleh tersekat sebagai "selesai" tanpa key.
+- **Diuji dengan emel sebenar yang ditangkap:**
+  - laluan webhook sahaja dan laluan kembali ke laman sahaja: emel key dihantar **sekali** kepada pembeli, dan admin menerima emel "Dibayar (Stripe)";
+  - webhook berulang dan muat semula halaman tidak menghantar emel atau key kedua;
+  - key yang dijana diterima oleh aplikasi.
+
 ## 1.2.4 · Admin: sambung Stripe terus dari laman admin (Simpan & Uji)
 - **Kad "Stripe · bayaran kad / FPX"** baharu di Admin › Harga Lesen. Guru hanya tampal **Secret key** dan tekan **Simpan & Uji**; tidak perlu lagi mengubah config.php di cPanel.
   - Kunci **disemak terus dengan Stripe** sebelum disimpan, jadi kunci salah atau Publishable key (pk_) ditolak dengan mesej jelas.
