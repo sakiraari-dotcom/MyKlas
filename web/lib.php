@@ -110,6 +110,92 @@ function update_order(string $no, callable $fn): ?array {
         return $out;
     });
 }
+// ---------- Stripe (Checkout dihoskan Stripe; tiada data kad melalui pelayan kita) ----------
+function stripe_on(): bool { return str_starts_with((string)(cfg()['stripe_secret'] ?? ''), 'sk_'); }
+function stripe_test(): bool { return str_starts_with((string)(cfg()['stripe_secret'] ?? ''), 'sk_test_'); }
+/** Panggil API Stripe (borang x-www-form-urlencoded). Pulang tatasusunan JSON atau buang RuntimeException. */
+function stripe_req(string $method, string $path, array $params = []): array {
+    $ch = curl_init((cfg()['stripe_api_base'] ?? 'https://api.stripe.com/v1/') . ltrim($path, '/') . ($method === 'GET' && $params ? '?' . http_build_query($params) : ''));
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_CUSTOMREQUEST => $method,
+        CURLOPT_USERPWD => cfg()['stripe_secret'] . ':',
+        CURLOPT_HTTPHEADER => ['Stripe-Version: 2024-06-20'],
+    ]);
+    if ($method !== 'GET') curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($params));
+    $raw = curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_HTTP_CODE); $cerr = curl_error($ch); curl_close($ch);
+    if ($raw === false) throw new RuntimeException('Tidak dapat menghubungi Stripe: ' . $cerr);
+    $j = json_decode((string)$raw, true);
+    if ($code >= 400 || !is_array($j)) throw new RuntimeException('Stripe: ' . ($j['error']['message'] ?? "ralat HTTP $code"));
+    return $j;
+}
+/** Cipta sesi Stripe Checkout bagi pesanan; pulang URL halaman bayaran Stripe. */
+function stripe_checkout(array $o): string {
+    $p = packages(settings())[$o['pakej']];
+    $back = base_url() . '/pesanan.php?no=' . rawurlencode($o['no']) . '&t=' . $o['t'];
+    $sess = stripe_req('POST', 'checkout/sessions', [
+        'mode' => 'payment',
+        'line_items' => [[
+            'quantity' => 1,
+            'price_data' => ['currency' => 'myr', 'unit_amount' => (int)round($o['harga'] * 100),
+                'product_data' => ['name' => $p['nama'], 'description' => 'Lesen seumur hidup · 1 komputer · pesanan ' . $o['no']]],
+        ]],
+        'customer_email' => $o['emel'],
+        'client_reference_id' => $o['no'],
+        'metadata' => ['no' => $o['no'], 'pakej' => $o['pakej']],
+        'payment_intent_data' => ['description' => "MyKlas {$o['no']} · {$p['nama']}", 'metadata' => ['no' => $o['no']]],
+        'locale' => 'ms',
+        'success_url' => $back . '&sesi={CHECKOUT_SESSION_ID}',
+        'cancel_url' => $back . '&batal=1',
+        'expires_at' => time() + 23 * 3600,
+    ]);
+    update_order($o['no'], function ($x) use ($sess) { $x['stripe_sesi'] = $sess['id']; $x['kaedah'] = 'stripe'; return $x; });
+    return $sess['url'];
+}
+/** Sahkan tandatangan webhook Stripe (header Stripe-Signature: t=…,v1=…). */
+function stripe_verify(string $payload, string $header, string $secret, int $tolerance = 300): bool {
+    $t = null; $sigs = [];
+    foreach (explode(',', $header) as $part) {
+        [$k, $v] = array_pad(explode('=', trim($part), 2), 2, '');
+        if ($k === 't') $t = (int)$v; elseif ($k === 'v1') $sigs[] = $v;
+    }
+    if (!$t || !$sigs || abs(time() - $t) > $tolerance) return false;
+    $exp = hash_hmac('sha256', $t . '.' . $payload, $secret);
+    foreach ($sigs as $s) if (hash_equals($exp, $s)) return true;
+    return false;
+}
+/** Sesi Checkout dibayar → jana key, emel pembeli & admin. Idempoten (webhook boleh dihantar berulang kali). */
+function stripe_paid(array $sess): ?array {
+    $no = (string)($sess['metadata']['no'] ?? $sess['client_reference_id'] ?? '');
+    $o = find_order($no);
+    if (!$o || ($sess['payment_status'] ?? '') !== 'paid') return null;
+    if ((int)round($o['harga'] * 100) !== (int)($sess['amount_total'] ?? -1) || strtolower((string)($sess['currency'] ?? '')) !== 'myr') {
+        send_mail(cfg()['admin_email'], "[MyKlas] AMARAN: jumlah Stripe tidak sepadan {$no}", "Sesi {$sess['id']} dibayar " . (($sess['amount_total'] ?? 0) / 100) . " {$sess['currency']} tetapi pesanan " . rm($o['harga']) . ". Key TIDAK dijana — semak di /admin/?no={$no}.");
+        return null;
+    }
+    $issued = false;
+    $o = with_lock(function () use ($no, $sess, &$issued) {
+        $all = orders(); $out = null;
+        foreach ($all as $i => $x) {
+            if ($x['no'] !== $no) continue;
+            if ($x['status'] !== 'selesai') {
+                $x['key'] = ''; $x['status'] = 'selesai'; $x['masa_selesai'] = date('c'); $issued = true;
+            }
+            $x['kaedah'] = 'stripe'; $x['stripe_sesi'] = $sess['id']; $x['stripe_pi'] = (string)($sess['payment_intent'] ?? '');
+            $all[$i] = $x; $out = $x;
+        }
+        write_json('pesanan.json', $all);
+        return $out;
+    });
+    if (!$issued) return $o;
+    $key = issue_key($o);
+    $o = update_order($no, function ($x) use ($key) { $x['key'] = $key; return $x; });
+    key_email($o);
+    $p = packages(settings());
+    send_mail(cfg()['admin_email'], "[MyKlas] Dibayar (Stripe) {$no} · {$p[$o['pakej']]['nama']} · " . rm($o['harga']),
+        "Bayaran Stripe diterima dan key dihantar secara automatik.\n\nNo.    : {$no}\nNama   : {$o['nama']}\nEmel   : {$o['emel']}\nTelefon: {$o['telefon']}\nKey    : {$key}\nStripe : {$o['stripe_pi']}" . (stripe_test() ? "\n\n(MOD UJIAN Stripe — bukan bayaran sebenar)" : '') . "\n\nUrus di: " . base_url() . "/admin/?no={$no}", $o['emel']);
+    return $o;
+}
+
 const STATUS = [
     'baru'   => 'Menunggu bayaran',
     'bukti'  => 'Bukti bayaran diterima',

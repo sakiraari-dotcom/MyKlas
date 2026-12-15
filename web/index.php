@@ -245,9 +245,13 @@ $shots = [
       <div class="eyebrow">Beli lesen</div>
       <h2>Tiga langkah. Key dihantar ke emel anda.</h2>
       <div class="grid how" style="margin-top:28px;gap:22px">
-        <div class="step"><span class="n">1</span><div><b>Isi borang pesanan</b><p style="margin:2px 0 0;color:var(--mut)">Anda akan menerima nombor pesanan dan maklumat bayaran.</p></div></div>
+        <div class="step"><span class="n">1</span><div><b>Isi borang pesanan</b><?php if (stripe_on()): ?><p style="margin:2px 0 0;color:var(--mut)">Pilih pakej dan isi maklumat anda.</p></div></div>
+        <div class="step"><span class="n">2</span><div><b>Bayar dalam talian</b><p style="margin:2px 0 0;color:var(--mut)">Kad debit / kredit atau FPX (perbankan dalam talian) di halaman bayaran selamat Stripe.</p></div></div>
+        <div class="step"><span class="n">3</span><div><b>Terima key lesen serta-merta</b><p style="margin:2px 0 0;color:var(--mut)">Key DSMK dipaparkan dan dihantar ke emel sebaik sahaja bayaran berjaya.</p></div></div>
+        <?php else: ?><p style="margin:2px 0 0;color:var(--mut)">Anda akan menerima nombor pesanan dan maklumat bayaran.</p></div></div>
         <div class="step"><span class="n">2</span><div><b>Bayar &amp; hantar bukti</b><p style="margin:2px 0 0;color:var(--mut)">Pindahan bank atau DuitNow, kemudian muat naik resit bayaran di halaman pesanan anda.</p></div></div>
         <div class="step"><span class="n">3</span><div><b>Terima key lesen</b><p style="margin:2px 0 0;color:var(--mut)">Key DSMK dihantar ke emel selepas bayaran disahkan — biasanya dalam hari yang sama.</p></div></div>
+        <?php endif; ?>
       </div>
       <div class="note" style="margin-top:28px">Belum pasti? <a href="#muat-turun">Muat turun dan cuba dahulu</a> — percubaan 60 hari membuka semua ciri, dan data anda kekal selepas membeli.</div>
     </div>
@@ -266,7 +270,8 @@ $shots = [
       <label class="l">Nama sekolah <span class="h">Pilihan</span><input class="i" name="sekolah" maxlength="120"></label>
       <label class="check"><input type="checkbox" name="setuju" required> Saya faham satu lesen adalah untuk satu komputer, dan key tidak boleh dikongsi atau dijual semula.</label>
       <div class="total"><span>Jumlah</span><b id="jumlah"><?= e(rm($p[$pick]['harga'])) ?></b></div>
-      <button class="btn primary block" type="submit">Hantar pesanan</button>
+      <button class="btn primary block" type="submit"><?= stripe_on() ? 'Teruskan ke bayaran' : 'Hantar pesanan' ?></button>
+      <?php if (stripe_on()): ?><p class="small" style="margin:8px 0 0;text-align:center;color:var(--mut)">🔒 Bayaran selamat oleh Stripe · Kad · FPX</p><?php endif; ?>
     </form>
   </div>
 </section>

@@ -18,7 +18,7 @@ require __DIR__ . '/partials/head.php'; ?>
 </ul>
 
 <h2>2. Pembayaran</h2>
-<p>Harga semasa dipaparkan di laman utama. Key lesen dihantar selepas bayaran disahkan.</p>
+<p>Harga semasa dipaparkan di laman utama dalam Ringgit Malaysia (RM), sekali bayar. Bayaran dalam talian (kad debit / kredit atau FPX) diproses dengan selamat oleh Stripe; key lesen dipaparkan dan dihantar ke emel sebaik sahaja bayaran berjaya. Bagi bayaran manual, key dihantar selepas bayaran disahkan.</p>
 
 <h2>3. Data anda</h2>
 <ul>

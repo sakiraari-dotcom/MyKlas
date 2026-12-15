@@ -16,4 +16,11 @@ return [
     // Emel PENGHANTAR (sebaiknya emel pada domain hosting anda, cth. jualan@domainanda.my — cipta dalam cPanel › Email Accounts).
     'from_email'     => 'noreply@bijakbizzi.com',
     'from_name'      => 'MyKlas',
+
+    // ---- Stripe (bayaran kad / FPX / GrabPay) ----
+    // Dapatkan di dashboard.stripe.com › Developers › API keys. Biarkan kosong untuk kekal dengan bayaran manual (pindahan bank + bukti).
+    // Mula dengan kunci UJIAN (sk_test_…) dahulu, kemudian tukar ke kunci SEBENAR (sk_live_…).
+    'stripe_secret'  => '',
+    // Developers › Webhooks › endpoint https://DOMAIN/api/stripe.php › "Signing secret" (whsec_…)
+    'stripe_webhook_secret' => '',
 ];

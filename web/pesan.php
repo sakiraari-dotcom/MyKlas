@@ -48,6 +48,7 @@ $order = with_lock(function () use ($pakej, $p, $nama, $emel, $tel, $sekolah, $k
         'no' => $no, 't' => bin2hex(random_bytes(12)), 'masa' => date('c'), 'status' => 'baru',
         'pakej' => $pakej, 'harga' => $p[$pakej]['harga'], 'nama' => $nama, 'emel' => $emel, 'telefon' => $tel,
         'sekolah' => $sekolah, 'key_lama' => $pakej === 'upgrade' ? $keyLama : '', 'key' => '', 'bukti' => '', 'catatan' => '', 'ip' => $ip,
+        'kaedah' => stripe_on() ? 'stripe' : 'manual',
     ];
     $all[] = $o;
     write_json('pesanan.json', $all);
@@ -57,6 +58,18 @@ $order = with_lock(function () use ($pakej, $p, $nama, $emel, $tel, $sekolah, $k
 $link = base_url() . '/pesanan.php?no=' . $order['no'] . '&t=' . $order['t'];
 $c = cfg();
 $pk = $p[$pakej];
+
+// ---- Stripe: terus ke halaman bayaran Stripe; key dijana automatik selepas bayaran (webhook / kembali ke pesanan.php) ----
+if (stripe_on()) {
+    try { $url = stripe_checkout($order); }
+    catch (Throwable $e) {
+        ensure_data(); file_put_contents(DATA_DIR . '/stripe.log', date('c') . " pesan {$order['no']} " . $e->getMessage() . "\n", FILE_APPEND);
+        header('Location: pesanan.php?no=' . rawurlencode($order['no']) . '&t=' . $order['t'] . '&ralat=1'); exit;
+    }
+    send_mail($c['admin_email'], "[MyKlas] Pesanan baharu {$order['no']} · {$pk['nama']} · " . rm($pk['harga']) . ' (menunggu bayaran Stripe)',
+        "Pesanan baharu — pembeli dihantar ke halaman bayaran Stripe. Key akan dijana automatik selepas bayaran berjaya.\n\nNo.    : {$order['no']}\nNama   : {$nama}\nEmel   : {$emel}\nTelefon: {$tel}\nSekolah: {$sekolah}\n\nUrus di: " . base_url() . "/admin/?no={$order['no']}", $emel);
+    header('Location: ' . $url, true, 303); exit;
+}
 send_mail($emel, "Pesanan MyKlas {$order['no']} — maklumat bayaran",
 "Salam {$nama},
 

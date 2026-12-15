@@ -17,7 +17,8 @@ require __DIR__ . '/partials/head.php'; ?>
 
 <h2>2. Maklumat yang dikumpul oleh pembangun</h2>
 <ul>
-<li><b>Pembelian lesen:</b> nama, nama sekolah, emel, nombor telefon, pakej dan bukti bayaran — untuk memproses pesanan dan menghantar key lesen.</li>
+<li><b>Pembelian lesen:</b> nama, nama sekolah, emel, nombor telefon, pakej dan bukti bayaran (jika bayaran manual) — untuk memproses pesanan dan menghantar key lesen.</li>
+<li><b>Bayaran dalam talian:</b> diproses oleh <b>Stripe</b>. Butiran kad atau perbankan dalam talian dimasukkan terus di halaman Stripe dan <b>tidak</b> diterima atau disimpan oleh MyKlas. Kami hanya menerima status bayaran, jumlah dan rujukan transaksi. Lihat dasar privasi Stripe di stripe.com/my/privacy.</li>
 <li><b>Pengaktifan lesen:</b> key lesen, ID komputer rawak (contoh: PC-XXXX-XXXX), nama guru dan sekolah yang dimasukkan semasa pengaktifan, dan tarikh semakan terakhir — untuk memastikan satu key digunakan pada satu komputer.</li>
 <li><b>Mesej pembangun:</b> ID pemasangan rawak tanpa nama, versi aplikasi dan jenis pakej — untuk menghantar makluman dan kemas kini yang berkaitan.</li>
 </ul>

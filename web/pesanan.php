@@ -11,8 +11,23 @@ if (!$o || !hash_equals($o['t'], $t)) { http_response_code(404); $title = 'Pesan
 
 $s = settings(); $p = packages($s);
 $msg = null; $err = null;
+$isStripe = ($o['kaedah'] ?? 'manual') === 'stripe' && stripe_on();
+$proses = false;
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+// Kembali daripada Stripe Checkout: sahkan terus dengan Stripe (tidak bergantung pada webhook sahaja)
+if ($isStripe && !empty($_GET['sesi']) && $o['status'] !== 'selesai') {
+    try {
+        $sess = stripe_req('GET', 'checkout/sessions/' . rawurlencode((string)$_GET['sesi']));
+        if (($sess['metadata']['no'] ?? '') === $o['no']) {
+            if (($sess['payment_status'] ?? '') === 'paid') { stripe_paid($sess); $o = find_order($o['no']); }
+            elseif (($sess['status'] ?? '') === 'complete') $proses = true; // cth. bayaran tertangguh
+        }
+    } catch (Throwable $e) { $proses = true; }
+}
+if ($isStripe && !empty($_GET['batal']) && $o['status'] !== 'selesai') $err = 'Bayaran dibatalkan. Tiada caj dibuat — anda boleh cuba semula bila-bila masa.';
+if (!empty($_GET['ralat'])) $err = 'Halaman bayaran tidak dapat dibuka sekarang. Sila cuba sebentar lagi' . ($s['whatsapp'] ? ' atau WhatsApp kami.' : '.');
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isStripe) {
     csrf_check();
     $f = $_FILES['bukti'] ?? null;
     $ok = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'pdf' => 'application/pdf'];
@@ -42,6 +57,7 @@ $title = 'Pesanan ' . $o['no'];
 require __DIR__ . '/partials/head.php';
 ?>
 <main class="page"><div class="wrap" style="max-width:980px">
+  <?php if ($o['status'] === 'selesai' && !empty($_GET['sesi'])): ?><div class="note ok" style="margin-bottom:20px">✓ Bayaran diterima. Terima kasih! Key lesen anda di bawah dan juga telah dihantar ke <b><?= e($o['emel']) ?></b>.</div><?php endif; ?>
   <?php if (!empty($_GET['baru']) && !$msg): ?><div class="note ok" style="margin-bottom:20px">✓ Pesanan diterima. Salinan maklumat ini juga dihantar ke <b><?= e($o['emel']) ?></b>. Simpan halaman ini untuk semakan.</div><?php endif; ?>
   <?php if ($msg): ?><div class="note ok" style="margin-bottom:20px">✓ <?= e($msg) ?></div><?php endif; ?>
   <?php if ($err): ?><div class="note warn" style="margin-bottom:20px"><?= e($err) ?></div><?php endif; ?>
@@ -58,6 +74,20 @@ require __DIR__ . '/partials/head.php';
     </div>
   <?php elseif ($o['status'] === 'batal'): ?>
     <div class="note warn">Pesanan ini telah dibatalkan. <?= $o['catatan'] ? e($o['catatan']) : '' ?></div>
+  <?php elseif ($isStripe): ?>
+    <div class="card" style="max-width:620px">
+      <?php if ($proses): ?>
+        <h3>Bayaran sedang diproses</h3>
+        <p style="color:var(--mut)">Bank anda sedang mengesahkan bayaran. Key lesen akan dihantar ke <b><?= e($o['emel']) ?></b> sebaik sahaja bayaran disahkan. <a href="pesanan.php?no=<?= e(rawurlencode($o['no'])) ?>&amp;t=<?= e($o['t']) ?>">Muat semula halaman ini</a> untuk semak.</p>
+      <?php else: ?>
+        <h3>Bayar secara dalam talian</h3>
+        <dl class="kv" style="margin:14px 0 18px"><dt>Jumlah</dt><dd class="mono" style="font-size:22px"><?= e(rm($o['harga'])) ?></dd><dt>Rujukan</dt><dd class="mono"><?= e($o['no']) ?></dd></dl>
+        <a class="btn primary block" href="bayar.php?no=<?= e(rawurlencode($o['no'])) ?>&amp;t=<?= e($o['t']) ?>">Bayar sekarang · <?= e(rm($o['harga'])) ?></a>
+        <p style="margin:12px 0 0;font-size:14px;color:var(--mut)">Kad debit / kredit atau FPX (perbankan dalam talian) di halaman bayaran selamat <b>Stripe</b>. Key lesen dijana dan dihantar ke emel anda <b>serta-merta</b> selepas bayaran berjaya.</p>
+        <?php if (stripe_test()): ?><div class="note warn" style="margin-top:12px">MOD UJIAN Stripe — tiada wang sebenar dicaj. Guna kad 4242 4242 4242 4242.</div><?php endif; ?>
+      <?php endif; ?>
+      <?php if ($s['whatsapp']): ?><p style="margin:16px 0 0;font-size:14px;color:var(--mut)">Ada masalah? <a href="<?= e(wa_link($s['whatsapp'], "Salam, saya {$o['nama']}. Pesanan MyKlas {$o['no']} (" . rm($o['harga']) . ').')) ?>" target="_blank" rel="noopener">WhatsApp kami</a>.</p><?php endif; ?>
+    </div>
   <?php else: ?>
   <div class="paybox">
     <div class="card">

@@ -2,6 +2,25 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.2.3 · Laman jualan: pembelian melalui Stripe (kad / FPX, key automatik)
+- **Pembelian menggunakan Stripe Checkout:**
+  - selepas mengisi borang, pembeli terus dibawa ke halaman bayaran selamat Stripe (kad debit / kredit, FPX dan kaedah lain yang dihidupkan dalam dashboard Stripe, dalam MYR);
+  - selepas bayaran berjaya, **key lesen dijana dan diemel serta-merta** dan dipaparkan di halaman pesanan, tanpa pengesahan manual admin.
+- **Webhook baharu** `api/stripe.php`:
+  - tandatangan Stripe disahkan;
+  - idempoten, jadi webhook berulang tidak menjana key kedua;
+  - jumlah dan mata wang disemak sebelum key dijana.
+- **Halaman pesanan:**
+  - butang "Bayar sekarang" (`bayar.php`) yang menggunakan semula sesi Stripe yang masih terbuka, atau mencipta sesi baharu jika tamat;
+  - mesej bayaran dibatalkan, bayaran sedang diproses (FPX tertangguh) dan bayaran diterima;
+  - bayaran juga disahkan terus dengan Stripe bila pembeli kembali, jadi key keluar walaupun webhook lambat.
+- **Laman utama:** langkah pembelian dan butang "Teruskan ke bayaran" dikemas kini.
+- **Admin:**
+  - status Stripe (Aktif / Mod ujian / Belum dikonfigurasi) dan URL webhook di tab Harga Lesen;
+  - kaedah bayaran dan pautan ke bayaran dalam dashboard Stripe pada setiap pesanan.
+- **config.php:** tetapan baharu `stripe_secret` dan `stripe_webhook_secret`. Jika kosong, laman kekal dengan bayaran manual (pindahan bank + bukti).
+- **Dokumen:** dasar privasi dan terma dikemas kini (Stripe memproses bayaran; data kad tidak melalui MyKlas). PANDUAN-CPANEL.md ada langkah persediaan Stripe.
+
 ## 1.2.2 · Tugas Saya: Surat JPN / PPD (ikut mockup 23)
 - **Tab baharu "Surat JPN / PPD"** dalam setiap halaman Tugas Saya, di sebelah tab "Ahli, Aktiviti & Minit". Surat rasmi daripada JPN, PPD, KPM atau sekolah disimpan bagi tugas itu.
 - **Snap dari telefon:**

@@ -211,11 +211,13 @@ require dirname(__DIR__) . '/partials/head.php';
           <?php if (!empty($o['nota_pembeli'])): ?><dt>Nota pembeli</dt><dd><?= e($o['nota_pembeli']) ?></dd><?php endif; ?>
           <?php if ($o['key']): ?><dt>Key</dt><dd class="mono" style="user-select:all;font-size:18px"><?= e($o['key']) ?></dd><?php endif; ?>
           <?php if ($o['catatan']): ?><dt>Catatan</dt><dd><?= e($o['catatan']) ?></dd><?php endif; ?>
+          <dt>Kaedah</dt><dd><?= ($o['kaedah'] ?? 'manual') === 'stripe' ? 'Stripe (kad / FPX)' : 'Manual (pindahan bank + bukti)' ?></dd>
+          <?php if (!empty($o['stripe_pi'])): ?><dt>Stripe</dt><dd><a class="mono" href="https://dashboard.stripe.com/<?= stripe_test() ? 'test/' : '' ?>payments/<?= e(rawurlencode($o['stripe_pi'])) ?>" target="_blank" rel="noopener"><?= e($o['stripe_pi']) ?> ↗</a></dd><?php endif; ?>
         </dl>
         <div class="qr"><?php if ($o['bukti']): $isPdf = str_ends_with($o['bukti'], '.pdf'); ?>
           <?php if (!$isPdf): ?><a href="?bukti=<?= e(rawurlencode($o['bukti'])) ?>" target="_blank"><img src="?bukti=<?= e(rawurlencode($o['bukti'])) ?>" alt="Bukti bayaran"></a><?php endif; ?>
           <a href="?bukti=<?= e(rawurlencode($o['bukti'])) ?>" target="_blank">Buka bukti bayaran<?= $isPdf ? ' (PDF)' : '' ?> ↗</a>
-        <?php else: ?><div style="padding:24px 6px">Tiada bukti bayaran lagi</div><?php endif; ?></div>
+        <?php else: ?><div style="padding:24px 6px"><?= ($o['kaedah'] ?? '') === 'stripe' ? ($o['status'] === 'selesai' ? 'Dibayar melalui Stripe ✓' : 'Menunggu bayaran Stripe — key dihantar automatik selepas dibayar') : 'Tiada bukti bayaran lagi' ?></div><?php endif; ?></div>
       </div>
       <div class="actions" style="margin-top:18px">
         <?php if (in_array($o['status'], ['baru', 'bukti'], true)): ?>
@@ -367,6 +369,12 @@ require dirname(__DIR__) . '/partials/head.php';
       <label class="l">Harga asal dicoret · Advance<input class="i mono" name="asal_advance" inputmode="decimal" value="<?= e(number_format((float)$s['asal_advance'], 2, '.', '')) ?>"></label>
     </div>
     <h3 style="margin-top:10px">Maklumat bayaran</h3>
+    <div class="note <?= stripe_on() ? (stripe_test() ? 'warn' : 'ok') : '' ?>" style="margin:0">
+      <b>Stripe:</b> <?= stripe_on() ? (stripe_test() ? 'MOD UJIAN (sk_test) — tiada wang sebenar' : 'AKTIF — pembeli bayar dengan kad / FPX, key dihantar automatik') : 'Belum dikonfigurasi — pembelian menggunakan pindahan bank + bukti bayaran (di bawah)' ?>.
+      <?php if (stripe_on() && empty(cfg()['stripe_webhook_secret'])): ?><br>⚠ <b>stripe_webhook_secret</b> belum diisi dalam config.php — key masih dijana bila pembeli kembali ke halaman pesanan, tetapi webhook disyorkan.<?php endif; ?>
+      <br>Webhook: <span class="mono"><?= e(base_url()) ?>/api/stripe.php</span> · Kunci Stripe diisi dalam <span class="mono">config.php</span> (bukan di sini).
+    </div>
+    <p style="margin:0;color:var(--mut);font-size:14px">Maklumat bank di bawah digunakan hanya jika Stripe tidak dikonfigurasi.</p>
     <div class="grid g3">
       <label class="l">Bank<input class="i" name="bank_nama" value="<?= e($s['bank_nama']) ?>"></label>
       <label class="l">No. akaun<input class="i mono" name="bank_akaun" value="<?= e($s['bank_akaun']) ?>"></label>
