@@ -25,22 +25,22 @@ Domain: **https://myklass.bijakbizzi.com**
 - `admin_email` — notifikasi pesanan baharu dihantar ke sini.
 
 ## 4b. Stripe — bayaran kad / FPX, key dihantar automatik
-Bila kunci Stripe diisi, pembeli terus dibawa ke halaman bayaran Stripe. Selepas bayaran berjaya, key dijana dan diemel **serta-merta** tanpa perlu disahkan oleh admin. Jika kunci dibiarkan kosong, laman kekal dengan bayaran manual (pindahan bank + muat naik bukti).
+Bila Stripe disambung, pembeli terus dibawa ke halaman bayaran Stripe. Selepas bayaran berjaya, key dijana dan diemel **serta-merta** tanpa perlu disahkan oleh admin. Selagi Stripe belum disambung, laman kekal dengan bayaran manual (pindahan bank + muat naik bukti).
 
-1. Daftar / log masuk **dashboard.stripe.com** (akaun Malaysia, mata wang MYR). Lengkapkan maklumat perniagaan & akaun bank untuk menerima wang.
-2. **Settings › Payment methods**: hidupkan **Cards** dan **FPX** (pilihan: GrabPay). Laman ini menggunakan kaedah yang dihidupkan di sini.
-3. **Mula dengan mod ujian** (togol "Test mode"):
-   - **Developers › API keys** › salin **Secret key** (`sk_test_…`) → isi `stripe_secret` dalam `config.php`.
-   - **Developers › Webhooks › Add endpoint**:
-     - URL: `https://myklass.bijakbizzi.com/api/stripe.php`
-     - Peristiwa: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`
-     - Salin **Signing secret** (`whsec_…`) → isi `stripe_webhook_secret` dalam `config.php`.
-   - Buat pesanan ujian di laman, bayar dengan kad ujian **4242 4242 4242 4242** (tarikh luput masa depan, CVC sebarang). Key mesti muncul di halaman pesanan & dalam emel. Admin › Harga Lesen menunjukkan "MOD UJIAN".
-4. **Bila sedia menjual**: matikan Test mode, ulang langkah 3 dengan kunci **sebenar** (`sk_live_…`) dan webhook **sebenar** (signing secret baharu), kemudian kemas kini `config.php`.
-5. **Jangan** tampal secret key di mana-mana tempat lain (WhatsApp, emel, chat). Hanya dalam `config.php` di cPanel.
-6. Bayaran balik (refund): buat di dashboard Stripe, kemudian batalkan key di Admin › Key & Lesen jika perlu.
+1. Daftar / log masuk **dashboard.stripe.com** (akaun Malaysia, MYR). Lengkapkan maklumat perniagaan & akaun bank.
+2. **Settings › Payment methods**: hidupkan **Cards** dan **FPX**.
+3. **Uji dahulu**: hidupkan "Test mode" › **Developers › API keys** › salin **Secret key** (`sk_test_…`).
+4. Buka **/admin › Harga Lesen › Stripe**, tampal Secret key, biarkan **"Cipta webhook secara automatik"** bertanda, tekan **Simpan & Uji**:
+   - kunci disemak terus dengan Stripe (kunci salah tidak disimpan);
+   - webhook `https://myklass.bijakbizzi.com/api/stripe.php` dicipta dalam akaun Stripe anda, dan signing secret disimpan automatik;
+   - semuanya disimpan dalam `data/stripe.json` di server (disekat daripada pelayar).
+5. Buat pesanan ujian di laman, bayar dengan kad **4242 4242 4242 4242** (tarikh luput masa depan, CVC sebarang). Key mesti muncul di halaman pesanan & dalam emel.
+6. **Bila sedia menjual**: matikan Test mode, salin Secret key **sebenar** (`sk_live_…`), tampal di admin dan tekan **Simpan & Uji** sekali lagi (webhook sebenar dicipta automatik).
+7. **Putuskan Stripe** di admin memadam kunci & webhook MyKlas, dan laman kembali kepada bayaran manual.
+8. Jangan tampal secret key di tempat lain (WhatsApp, emel, chat) — hanya di halaman admin.
+9. Bayaran balik (refund): buat di dashboard Stripe, kemudian batalkan key di Admin › Key & Lesen jika perlu.
 
-Log ralat Stripe (jika ada): `data/stripe.log`.
+Log ralat Stripe (jika ada): `data/stripe.log`. Sandarkan folder `data/` seperti biasa (ia kini juga mengandungi `stripe.json`).
 
 ## 5. Admin
 Buka **https://myklass.bijakbizzi.com/admin/** dan log masuk.

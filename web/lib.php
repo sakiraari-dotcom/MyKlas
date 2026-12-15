@@ -111,14 +111,25 @@ function update_order(string $no, callable $fn): ?array {
     });
 }
 // ---------- Stripe (Checkout dihoskan Stripe; tiada data kad melalui pelayan kita) ----------
-function stripe_on(): bool { return str_starts_with((string)(cfg()['stripe_secret'] ?? ''), 'sk_'); }
-function stripe_test(): bool { return str_starts_with((string)(cfg()['stripe_secret'] ?? ''), 'sk_test_'); }
+// Kunci disimpan oleh Admin › Harga Lesen dalam data/stripe.json (folder data/ disekat daripada pelayar).
+// Nilai dalam config.php (stripe_secret / stripe_webhook_secret) masih diterima sebagai sandaran.
+function stripe_store(): array { return read_json('stripe.json', []); }
+function stripe_store_save(array $v): void { write_json('stripe.json', $v); @chmod(DATA_DIR . '/stripe.json', 0600); }
+function stripe_key(): string { $s = stripe_store(); return (string)($s['secret'] ?? '') ?: (string)(cfg()['stripe_secret'] ?? ''); }
+function stripe_whsec(): string { $s = stripe_store(); return (string)($s['whsec'] ?? '') ?: (string)(cfg()['stripe_webhook_secret'] ?? ''); }
+function stripe_key_ok(string $k): bool { return (bool)preg_match('/^(sk|rk)_(test|live)_[A-Za-z0-9]{10,}$/', $k); }
+function stripe_on(): bool { return stripe_key_ok(stripe_key()); }
+function stripe_test(): bool { return (bool)preg_match('/^(sk|rk)_test_/', stripe_key()); }
+/** Papar kunci tersembunyi, cth. sk_live_…a1B2 */
+function stripe_mask(string $k): string { return $k === '' ? '' : (preg_match('/^(\w+?_(?:test|live)_)/', $k, $m) ? $m[1] : substr($k, 0, 6)) . '…' . substr($k, -4); }
+function stripe_hook_url(): string { return base_url() . '/api/stripe.php'; }
+const STRIPE_EVENTS = ['checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed'];
 /** Panggil API Stripe (borang x-www-form-urlencoded). Pulang tatasusunan JSON atau buang RuntimeException. */
-function stripe_req(string $method, string $path, array $params = []): array {
+function stripe_req(string $method, string $path, array $params = [], ?string $key = null): array {
     $ch = curl_init((cfg()['stripe_api_base'] ?? 'https://api.stripe.com/v1/') . ltrim($path, '/') . ($method === 'GET' && $params ? '?' . http_build_query($params) : ''));
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_CUSTOMREQUEST => $method,
-        CURLOPT_USERPWD => cfg()['stripe_secret'] . ':',
+        CURLOPT_USERPWD => ($key ?? stripe_key()) . ':',
         CURLOPT_HTTPHEADER => ['Stripe-Version: 2024-06-20'],
     ]);
     if ($method !== 'GET') curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($params));
@@ -151,6 +162,66 @@ function stripe_checkout(array $o): string {
     update_order($o['no'], function ($x) use ($sess) { $x['stripe_sesi'] = $sess['id']; $x['kaedah'] = 'stripe'; return $x; });
     return $sess['url'];
 }
+/**
+ * Simpan & Uji (Admin): sahkan kunci dengan Stripe, sediakan webhook ke api/stripe.php, simpan dalam data/stripe.json.
+ * $secret / $whsec kosong = kekalkan nilai sedia ada. Pulang [ok(bool), mesej(string)].
+ */
+function stripe_setup(string $secret, string $whsec, bool $autoHook): array {
+    $cur = stripe_store();
+    $key = $secret !== '' ? $secret : stripe_key();
+    if ($key === '') return [false, 'Sila isi Secret key Stripe (sk_test_… atau sk_live_…).'];
+    if (!stripe_key_ok($key)) return [false, 'Secret key tidak sah. Ia bermula dengan sk_test_ atau sk_live_ (Developers › API keys). Jangan guna Publishable key (pk_…).'];
+    if ($whsec !== '' && !preg_match('/^whsec_[A-Za-z0-9]{10,}$/', $whsec)) return [false, 'Webhook signing secret tidak sah — ia bermula dengan whsec_.'];
+    $sameKey = $key === (string)($cur['secret'] ?? '');
+    try {
+        $acc = stripe_req('GET', 'account', [], $key);
+    } catch (Throwable $e) { return [false, 'Stripe menolak kunci ini: ' . $e->getMessage()]; }
+    $live = (bool)preg_match('/^(sk|rk)_live_/', $key);
+    $url = stripe_hook_url();
+    $new = ['secret' => $key, 'whsec' => $whsec !== '' ? $whsec : ($sameKey ? (string)($cur['whsec'] ?? '') : ''), 'hook_id' => $sameKey ? ($cur['hook_id'] ?? '') : '',
+        'mod' => $live ? 'live' : 'test', 'akaun' => (string)($acc['business_profile']['name'] ?? $acc['settings']['dashboard']['display_name'] ?? $acc['email'] ?? $acc['id'] ?? ''),
+        'akaun_id' => (string)($acc['id'] ?? ''), 'negara' => (string)($acc['country'] ?? ''), 'mata_wang' => (string)($acc['default_currency'] ?? ''),
+        'caj_dibenarkan' => (bool)($acc['charges_enabled'] ?? false), 'diuji' => date('c')];
+    $notes = [];
+    // Webhook: cari endpoint dengan URL laman ini
+    try {
+        $list = stripe_req('GET', 'webhook_endpoints', ['limit' => 100], $key)['data'] ?? [];
+        $mine = array_values(array_filter($list, fn($h) => ($h['url'] ?? '') === $url));
+        if ($mine && $new['whsec'] !== '') {
+            $new['hook_id'] = $mine[0]['id'];
+            $missing = array_diff(STRIPE_EVENTS, $mine[0]['enabled_events'] ?? []);
+            if ($missing && !in_array('*', $mine[0]['enabled_events'] ?? [], true)) {
+                stripe_req('POST', 'webhook_endpoints/' . rawurlencode($mine[0]['id']), ['enabled_events' => array_values(array_unique(array_merge($mine[0]['enabled_events'] ?? [], STRIPE_EVENTS)))], $key);
+                $notes[] = 'peristiwa webhook dikemas kini';
+            }
+            $notes[] = 'webhook sedia ada digunakan';
+        } elseif ($autoHook) {
+            // Signing secret hanya diberi semasa dicipta — endpoint lama tanpa secret diganti
+            foreach ($mine as $h) stripe_req('DELETE', 'webhook_endpoints/' . rawurlencode($h['id']), [], $key);
+            $h = stripe_req('POST', 'webhook_endpoints', ['url' => $url, 'enabled_events' => STRIPE_EVENTS, 'description' => 'MyKlas — key lesen automatik'], $key);
+            $new['hook_id'] = $h['id']; $new['whsec'] = (string)($h['secret'] ?? '');
+            $notes[] = $mine ? 'webhook lama diganti dengan yang baharu' : 'webhook dicipta secara automatik';
+        } elseif (!$mine) {
+            $notes[] = 'AMARAN: tiada webhook ke ' . $url . ' — tandakan "Cipta webhook automatik" atau daftar sendiri';
+        } else {
+            $notes[] = 'AMARAN: webhook wujud tetapi signing secret belum diisi';
+        }
+    } catch (Throwable $e) {
+        $notes[] = 'webhook tidak dapat disediakan (' . $e->getMessage() . ') — isi signing secret secara manual';
+    }
+    stripe_store_save($new);
+    $mod = $live ? 'SEBENAR (live)' : 'UJIAN (test)';
+    $msg = "✓ Stripe disambung — mod {$mod}" . ($new['akaun'] ? ", akaun {$new['akaun']}" : '') . '. ' . ucfirst(implode('; ', $notes)) . '.';
+    if ($live && !$new['caj_dibenarkan']) $msg .= ' Amaran: akaun Stripe belum dibenarkan menerima bayaran — lengkapkan pengesahan di dashboard Stripe.';
+    if ($new['mata_wang'] && $new['mata_wang'] !== 'myr') $msg .= ' Nota: mata wang lalai akaun ialah ' . strtoupper($new['mata_wang']) . '; FPX memerlukan akaun Malaysia (MYR).';
+    return [true, $msg];
+}
+function stripe_forget(): void {
+    $s = stripe_store();
+    if (!empty($s['hook_id']) && !empty($s['secret'])) { try { stripe_req('DELETE', 'webhook_endpoints/' . rawurlencode($s['hook_id']), [], $s['secret']); } catch (Throwable $e) { /* abaikan */ } }
+    stripe_store_save([]);
+}
+
 /** Sahkan tandatangan webhook Stripe (header Stripe-Signature: t=…,v1=…). */
 function stripe_verify(string $payload, string $header, string $secret, int $tolerance = 300): bool {
     $t = null; $sigs = [];

@@ -7,7 +7,7 @@
 require __DIR__ . '/../lib.php';
 header('Content-Type: application/json');
 
-$secret = (string)(cfg()['stripe_webhook_secret'] ?? '');
+$secret = stripe_whsec();
 $payload = (string)file_get_contents('php://input');
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' || $secret === '' || !stripe_verify($payload, (string)($_SERVER['HTTP_STRIPE_SIGNATURE'] ?? ''), $secret)) {
     http_response_code(400); echo '{"ok":false}'; exit;

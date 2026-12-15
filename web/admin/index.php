@@ -112,6 +112,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         });
         back($act === 'mesej_padam' ? '✓ Mesej dipadam dan akan ditarik balik daripada aplikasi pengguna.' : '✓ Status mesej dikemas kini.', '?tab=mesej');
     }
+    if ($act === 'stripe_simpan') {
+        $sec = preg_replace('/\s+/', '', (string)($_POST['stripe_secret'] ?? ''));
+        $wh = preg_replace('/\s+/', '', (string)($_POST['stripe_whsec'] ?? ''));
+        [$ok, $m] = stripe_setup($sec, $wh, !empty($_POST['auto_hook']));
+        back(($ok ? '' : '✗ Tidak disimpan — ') . $m, '?tab=tetapan#stripe');
+    }
+    if ($act === 'stripe_padam') { stripe_forget(); back('✓ Kunci Stripe dipadam. Pembelian kembali kepada bayaran manual (pindahan bank + bukti).', '?tab=tetapan#stripe'); }
     if ($act === 'tetapan') {
         $s = settings();
         foreach (['harga_basic', 'harga_advance', 'harga_upgrade', 'asal_basic', 'asal_advance'] as $k) $s[$k] = round(max(0, (float)str_replace(',', '.', (string)($_POST[$k] ?? 0))), 2);
@@ -179,7 +186,7 @@ require dirname(__DIR__) . '/partials/head.php';
 <main class="page"><div class="wrap">
   <?php if ($weakPw): ?><div class="note warn" style="margin-bottom:16px">Kata laluan admin masih lemah. Tukar <b>admin_password</b> dalam config.php.</div><?php endif; ?>
   <?php if (cfg()['key_secret'] === 'TUKAR-KEPADA-KEYSECRET-ANDA'): ?><div class="note warn" style="margin-bottom:16px"><b>key_secret belum ditetapkan</b> dalam config.php — key yang dijana TIDAK akan diterima oleh aplikasi.</div><?php endif; ?>
-  <?php if ($flash): ?><div class="note <?= str_contains($flash, 'GAGAL') ? 'warn' : (str_starts_with($flash, '✓') ? 'ok' : '') ?>" style="margin-bottom:16px"><?= e($flash) ?></div><?php endif; ?>
+  <?php if ($flash): ?><div class="note <?= (str_contains($flash, 'GAGAL') || str_starts_with($flash, '✗') || str_contains($flash, 'AMARAN')) ? 'warn' : (str_starts_with($flash, '✓') ? 'ok' : '') ?>" style="margin-bottom:16px"><?= e($flash) ?></div><?php endif; ?>
 
   <?php if ($tab === 'pesanan'): ?>
   <div class="grid g4" style="margin-bottom:22px">
@@ -355,7 +362,36 @@ require dirname(__DIR__) . '/partials/head.php';
     <?php endforeach; if (!$msgs): ?><tr><td colspan="9" style="text-align:center;color:var(--mut);padding:30px">Belum ada mesej dihantar.</td></tr><?php endif; ?>
     </tbody></table></div>
 
-<?php elseif ($tab === 'tetapan'): ?>
+<?php elseif ($tab === 'tetapan'): $st = stripe_store(); $fromCfg = empty($st['secret']) && stripe_on(); ?>
+  <form class="f card" id="stripe" method="post" style="max-width:760px;margin-bottom:22px" onsubmit="this.querySelector('button[name=simpan]').textContent='Menyemak dengan Stripe…'">
+    <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="stripe_simpan">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <h3 style="margin:0">Stripe · bayaran kad / FPX</h3>
+      <span class="badge <?= stripe_on() ? (stripe_test() ? 'bukti' : 'selesai') : 'baru' ?>"><?= stripe_on() ? (stripe_test() ? 'MOD UJIAN' : 'AKTIF · SEBENAR') : 'Belum disambung' ?></span>
+    </div>
+    <?php if (stripe_on()): ?>
+    <dl class="kv" style="margin:0">
+      <dt>Secret key</dt><dd class="mono"><?= e(stripe_mask(stripe_key())) ?><?= $fromCfg ? ' <span style="color:var(--mut)">(daripada config.php)</span>' : '' ?></dd>
+      <?php if (!empty($st['akaun'])): ?><dt>Akaun</dt><dd><?= e($st['akaun']) ?> <span class="mono" style="color:var(--mut)"><?= e($st['akaun_id'] ?? '') ?> · <?= e(strtoupper(($st['negara'] ?? '') . ' ' . ($st['mata_wang'] ?? ''))) ?></span></dd><?php endif; ?>
+      <dt>Webhook</dt><dd><?= stripe_whsec() ? '✓ Disambung' : '⚠ Belum ada signing secret' ?> <span class="mono" style="font-size:12.5px;color:var(--mut)"><?= e(stripe_hook_url()) ?></span></dd>
+      <?php if (!empty($st['diuji'])): ?><dt>Diuji</dt><dd><?= e(date('j/n/Y g:i a', strtotime($st['diuji']))) ?></dd><?php endif; ?>
+    </dl>
+    <?php else: ?>
+    <p style="margin:0;color:var(--mut)">Tampal <b>Secret key</b> daripada dashboard.stripe.com › Developers › API keys. Mula dengan kunci ujian (<span class="mono">sk_test_…</span>), kemudian tukar ke kunci sebenar (<span class="mono">sk_live_…</span>) bila sedia menjual.</p>
+    <?php endif; ?>
+    <label class="l">Secret key <span class="h"><?= stripe_on() ? 'Biarkan kosong untuk kekalkan kunci semasa' : 'sk_test_… atau sk_live_…' ?></span><input class="i mono" type="password" name="stripe_secret" autocomplete="off" spellcheck="false" placeholder="<?= stripe_on() ? e(stripe_mask(stripe_key())) : 'sk_test_…' ?>"></label>
+    <label class="check"><input type="checkbox" name="auto_hook" value="1" checked> Cipta webhook secara automatik (disyorkan) — tidak perlu salin signing secret</label>
+    <details><summary style="cursor:pointer;color:var(--mut)">Isi webhook signing secret sendiri (pilihan)</summary>
+      <label class="l" style="margin-top:8px">Webhook signing secret <span class="h">whsec_… · daripada Developers › Webhooks › endpoint <span class="mono"><?= e(stripe_hook_url()) ?></span></span><input class="i mono" type="password" name="stripe_whsec" autocomplete="off" spellcheck="false" placeholder="<?= stripe_whsec() ? e(stripe_mask(stripe_whsec())) : 'whsec_…' ?>"></label>
+    </details>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <button class="btn primary" name="simpan">Simpan &amp; Uji</button>
+      <span style="font-size:13.5px;color:var(--mut)">Kunci disemak dengan Stripe dahulu, kemudian disimpan dalam server (folder <span class="mono">data/</span>, disekat daripada pelayar). Kunci tidak dipaparkan semula.</span>
+    </div>
+  </form>
+  <?php if (!empty($st['secret'])): ?>
+  <form method="post" style="margin:-10px 0 22px" onsubmit="return confirm('Padam kunci Stripe dan webhook MyKlas? Pembelian akan kembali kepada bayaran manual.')"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="stripe_padam"><button class="btn sm">Putuskan Stripe</button></form>
+  <?php endif; ?>
   <form class="f" method="post" enctype="multipart/form-data" style="max-width:760px">
     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="tetapan">
     <h3>Harga (RM)</h3>
@@ -369,12 +405,7 @@ require dirname(__DIR__) . '/partials/head.php';
       <label class="l">Harga asal dicoret · Advance<input class="i mono" name="asal_advance" inputmode="decimal" value="<?= e(number_format((float)$s['asal_advance'], 2, '.', '')) ?>"></label>
     </div>
     <h3 style="margin-top:10px">Maklumat bayaran</h3>
-    <div class="note <?= stripe_on() ? (stripe_test() ? 'warn' : 'ok') : '' ?>" style="margin:0">
-      <b>Stripe:</b> <?= stripe_on() ? (stripe_test() ? 'MOD UJIAN (sk_test) — tiada wang sebenar' : 'AKTIF — pembeli bayar dengan kad / FPX, key dihantar automatik') : 'Belum dikonfigurasi — pembelian menggunakan pindahan bank + bukti bayaran (di bawah)' ?>.
-      <?php if (stripe_on() && empty(cfg()['stripe_webhook_secret'])): ?><br>⚠ <b>stripe_webhook_secret</b> belum diisi dalam config.php — key masih dijana bila pembeli kembali ke halaman pesanan, tetapi webhook disyorkan.<?php endif; ?>
-      <br>Webhook: <span class="mono"><?= e(base_url()) ?>/api/stripe.php</span> · Kunci Stripe diisi dalam <span class="mono">config.php</span> (bukan di sini).
-    </div>
-    <p style="margin:0;color:var(--mut);font-size:14px">Maklumat bank di bawah digunakan hanya jika Stripe tidak dikonfigurasi.</p>
+    <p style="margin:0;color:var(--mut);font-size:14px"><?= stripe_on() ? 'Stripe aktif — maklumat bank di bawah tidak dipaparkan kepada pembeli.' : 'Digunakan untuk bayaran manual selagi Stripe belum disambung (di atas).' ?></p>
     <div class="grid g3">
       <label class="l">Bank<input class="i" name="bank_nama" value="<?= e($s['bank_nama']) ?>"></label>
       <label class="l">No. akaun<input class="i mono" name="bank_akaun" value="<?= e($s['bank_akaun']) ?>"></label>

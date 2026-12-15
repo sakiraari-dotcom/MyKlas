@@ -2,6 +2,16 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.2.4 · Admin: sambung Stripe terus dari laman admin (Simpan & Uji)
+- **Kad "Stripe · bayaran kad / FPX"** baharu di Admin › Harga Lesen. Guru hanya tampal **Secret key** dan tekan **Simpan & Uji**; tidak perlu lagi mengubah config.php di cPanel.
+  - Kunci **disemak terus dengan Stripe** sebelum disimpan, jadi kunci salah atau Publishable key (pk_) ditolak dengan mesej jelas.
+  - **Webhook dicipta secara automatik** ke `api/stripe.php` dan signing secret disimpan sendiri. Signing secret boleh juga diisi secara manual.
+  - Disimpan dalam server: `data/stripe.json` (kebenaran 0600, folder data/ disekat daripada pelayar).
+  - Kunci tidak dipaparkan semula; hanya versi tersembunyi `sk_live_…a1B2` ditunjukkan.
+  - Status yang dipaparkan: mod (UJIAN / SEBENAR), nama akaun, negara & mata wang, webhook, dan masa diuji. Amaran jika akaun belum dibenarkan menerima bayaran atau bukan MYR.
+  - Butang **Putuskan Stripe** memadam kunci dan webhook MyKlas, lalu kembali kepada bayaran manual.
+- Nilai `stripe_secret` / `stripe_webhook_secret` dalam config.php masih diterima sebagai sandaran.
+
 ## 1.2.3 · Laman jualan: pembelian melalui Stripe (kad / FPX, key automatik)
 - **Pembelian menggunakan Stripe Checkout:**
   - selepas mengisi borang, pembeli terus dibawa ke halaman bayaran selamat Stripe (kad debit / kredit, FPX dan kaedah lain yang dihidupkan dalam dashboard Stripe, dalam MYR);

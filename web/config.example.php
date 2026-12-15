@@ -17,9 +17,9 @@ return [
     'from_email'     => 'noreply@bijakbizzi.com',
     'from_name'      => 'MyKlas',
 
-    // ---- Stripe (bayaran kad / FPX / GrabPay) ----
-    // Dapatkan di dashboard.stripe.com › Developers › API keys. Biarkan kosong untuk kekal dengan bayaran manual (pindahan bank + bukti).
-    // Mula dengan kunci UJIAN (sk_test_…) dahulu, kemudian tukar ke kunci SEBENAR (sk_live_…).
+    // ---- Stripe (bayaran kad / FPX) ----
+    // CARA DISYORKAN: isi di /admin › Harga Lesen › Stripe › "Simpan & Uji" (disimpan dalam data/stripe.json, webhook dicipta automatik).
+    // Nilai di bawah hanya sandaran jika tidak diisi melalui admin. Biarkan kosong.
     'stripe_secret'  => '',
     // Developers › Webhooks › endpoint https://DOMAIN/api/stripe.php › "Signing secret" (whsec_…)
     'stripe_webhook_secret' => '',
