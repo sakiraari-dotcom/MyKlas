@@ -119,6 +119,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         back(($ok ? '' : '✗ Tidak disimpan — ') . $m, '?tab=tetapan#stripe');
     }
     if ($act === 'stripe_padam') { stripe_forget(); back('✓ Kunci Stripe dipadam. Pembelian kembali kepada bayaran manual (pindahan bank + bukti).', '?tab=tetapan#stripe'); }
+    // ---- Testimoni ----
+    if (str_starts_with($act, 'testi_')) {
+        $d = testi_data(); $id = (string)($_POST['id'] ?? ''); $idx = array_search($id, array_column($d['items'], 'id'), true);
+        if ($act === 'testi_tetapan') {
+            $d['on'] = !empty($_POST['on']); $d['tajuk'] = trim(mb_substr((string)($_POST['tajuk'] ?? ''), 0, 90)) ?: 'Apa kata guru yang menggunakan MyKlas';
+            $d['laju'] = in_array((int)($_POST['laju'] ?? 7), [0, 5, 7, 10], true) ? (int)$_POST['laju'] : 7;
+            testi_save($d); back('✓ Tetapan testimoni disimpan.', '?tab=testimoni');
+        }
+        if ($act === 'testi_simpan') {
+            $t = $idx !== false ? $d['items'][$idx] : ['id' => bin2hex(random_bytes(5)), 'foto' => '', 'dicipta' => date('c')];
+            $t['nama'] = trim(mb_substr((string)($_POST['nama'] ?? ''), 0, 60));
+            $t['peranan'] = trim(mb_substr((string)($_POST['peranan'] ?? ''), 0, 90));
+            $t['teks'] = trim(mb_substr(str_replace("\r", '', (string)($_POST['teks'] ?? '')), 0, 280));
+            $t['bintang'] = max(1, min(5, (int)($_POST['bintang'] ?? 5)));
+            $t['pakej'] = in_array($_POST['pakej'] ?? '', ['basic', 'advance'], true) ? $_POST['pakej'] : '';
+            $t['pesanan'] = strtoupper(trim(mb_substr((string)($_POST['pesanan'] ?? ''), 0, 20)));
+            $t['izin'] = !empty($_POST['izin']);
+            $t['aktif'] = ($_POST['simpan'] ?? '') === 'papar';
+            $q = $idx !== false ? '&ubah=' . rawurlencode($t['id']) : '&baru=1';
+            $_SESSION['testi_draf'] = $t + ['_baru' => $idx === false]; // isian dikekalkan jika ditolak
+            if ($t['nama'] === '' || $t['teks'] === '') back('✗ Nama dan teks testimoni diperlukan.', '?tab=testimoni' . $q);
+            if ($t['aktif'] && !$t['izin']) back('✗ Tandakan izin guru dahulu sebelum testimoni boleh dipapar (atau Simpan sebagai draf).', '?tab=testimoni' . $q);
+            if (!empty($_FILES['foto']['tmp_name']) && $_FILES['foto']['error'] === UPLOAD_ERR_OK) {
+                try { $new = testi_photo_save($_FILES['foto']['tmp_name']); testi_photo_delete($t['foto']); $t['foto'] = $new; }
+                catch (Throwable $ex) { back('✗ ' . $ex->getMessage(), '?tab=testimoni' . $q); }
+            } elseif (!empty($_POST['buang_foto'])) { testi_photo_delete($t['foto']); $t['foto'] = ''; }
+            if ($idx !== false) $d['items'][$idx] = $t; else array_unshift($d['items'], $t);
+            testi_save($d); unset($_SESSION['testi_draf']);
+            $warn = $t['pesanan'] !== '' && !testi_verified($t) ? ' Nota: no. pesanan tidak sepadan dengan pesanan berbayar — lencana "Pembeli sah" tidak dipapar.' : '';
+            back('✓ Testimoni ' . ($t['aktif'] ? 'disimpan & dipapar di laman utama.' : 'disimpan sebagai draf (tidak dipapar).') . $warn, '?tab=testimoni');
+        }
+        if ($idx === false) back('Testimoni tidak dijumpai.', '?tab=testimoni');
+        if ($act === 'testi_papar') {
+            if (empty($d['items'][$idx]['izin'])) back('✗ Testimoni ini belum ada izin guru — buka Ubah dan tandakan izin.', '?tab=testimoni&ubah=' . rawurlencode($id));
+            $d['items'][$idx]['aktif'] = empty($d['items'][$idx]['aktif']);
+        }
+        if ($act === 'testi_naik' && $idx > 0) [$d['items'][$idx - 1], $d['items'][$idx]] = [$d['items'][$idx], $d['items'][$idx - 1]];
+        if ($act === 'testi_turun' && $idx < count($d['items']) - 1) [$d['items'][$idx + 1], $d['items'][$idx]] = [$d['items'][$idx], $d['items'][$idx + 1]];
+        if ($act === 'testi_padam') { testi_photo_delete($d['items'][$idx]['foto'] ?? ''); array_splice($d['items'], $idx, 1); }
+        testi_save($d);
+        back($act === 'testi_padam' ? '✓ Testimoni dipadam.' : '✓ Dikemas kini.', '?tab=testimoni');
+    }
     if ($act === 'tetapan') {
         $s = settings();
         foreach (['harga_basic', 'harga_advance', 'harga_upgrade', 'asal_basic', 'asal_advance'] as $k) $s[$k] = round(max(0, (float)str_replace(',', '.', (string)($_POST[$k] ?? 0))), 2);
@@ -175,7 +217,7 @@ $all = array_reverse(orders());
 $count = array_count_values(array_column($all, 'status'));
 $revenue = array_sum(array_map(fn($o) => $o['status'] === 'selesai' ? $o['harga'] : 0, $all));
 $title = 'Admin';
-$TABS = ['pesanan' => 'Pesanan', 'tetapan' => 'Harga Lesen', 'mesej' => 'Mesej kepada Pengguna', 'key' => 'Key &amp; Lesen'];
+$TABS = ['pesanan' => 'Pesanan', 'tetapan' => 'Harga Lesen', 'mesej' => 'Mesej kepada Pengguna', 'testimoni' => 'Testimoni', 'key' => 'Key &amp; Lesen'];
 $adminBar = '<div class="adm-bar"><span class="adm-id"><img src="../assets/logo-light.svg" alt="Logo MyKlas"><span class="adm-pill">MOD ADMIN</span>Panel pembangun MyKlas</span>'
   . '<span class="adm-who"><span>Ts Abd Rahman · ' . e(cfg()['admin_email']) . '</span><a href="../" target="_blank">Lihat laman awam →</a><a href="?keluar=1">Log keluar</a></span></div>'
   . '<nav class="adm-nav" aria-label="Menu admin">';
@@ -423,6 +465,98 @@ require dirname(__DIR__) . '/partials/head.php';
     <div class="actions"><button class="btn primary">Simpan tetapan</button></div>
   </form>
   <form method="post" style="margin-top:12px" onsubmit="return confirm('Kembalikan semua harga ke lalai?')"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="lalai"><button class="btn sm">Semua harga ke lalai (29.90 / 49.90 / 20)</button></form>
+
+<?php elseif ($tab === 'testimoni'):
+  $td = testi_data(); $tAll = $td['items'];
+  $tEdit = null; if (isset($_GET['ubah'])) foreach ($tAll as $x) if ($x['id'] === $_GET['ubah']) $tEdit = $x;
+  if (isset($_GET['baru'])) $tEdit = ['id' => '', 'nama' => '', 'peranan' => '', 'teks' => '', 'bintang' => 5, 'pakej' => 'advance', 'pesanan' => '', 'izin' => false, 'aktif' => true, 'foto' => ''];
+  $tDraf = $_SESSION['testi_draf'] ?? null; unset($_SESSION['testi_draf']);
+  if ($tEdit && $tDraf && ($tDraf['_baru'] ? isset($_GET['baru']) : $tDraf['id'] === $tEdit['id'])) $tEdit = array_merge($tEdit, array_intersect_key($tDraf, array_flip(['nama', 'peranan', 'teks', 'bintang', 'pakej', 'pesanan', 'izin'])));
+  $tPal = ['#7A6118,#C9A227', '#1D4F91,#5B8FD9', '#0B5D2E,#3FAE6B', '#6B2D5C,#B5629F', '#A3261B,#E0745F'];
+  $nShown = count(testi_shown($td));
+  $hid = fn($act, $id) => '<input type="hidden" name="csrf" value="' . e(csrf_token()) . '"><input type="hidden" name="act" value="' . $act . '"><input type="hidden" name="id" value="' . e($id) . '">';
+?>
+  <div class="ta-grid">
+  <div class="ta-col">
+    <div class="card" style="padding:0;overflow:hidden">
+      <div style="padding:16px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <div><h2 style="font-size:18px;margin:0">Testimoni Pengguna</h2><span style="font-size:13px;color:var(--mut)"><?= $nShown ?> dipapar · <?= count($tAll) - $nShown ?> disembunyi / draf</span></div>
+        <a class="btn primary sm" href="?tab=testimoni&amp;baru=1">+ Tambah testimoni</a>
+      </div>
+      <?php foreach ($tAll as $k => $t): $on = !empty($t['aktif']) && !empty($t['izin']); $cur = $tEdit && $tEdit['id'] === $t['id']; ?>
+      <div class="ta-row" style="<?= $cur ? 'background:var(--gold-tt);border-left-color:var(--gold);' : '' ?><?= $on ? '' : 'opacity:.65' ?>">
+        <div class="ta-move"><form method="post"><?= $hid('testi_naik', $t['id']) ?><button class="ta-mini" aria-label="Naik" <?= $k ? '' : 'disabled' ?>>↑</button></form><form method="post"><?= $hid('testi_turun', $t['id']) ?><button class="ta-mini" aria-label="Turun" <?= $k < count($tAll) - 1 ? '' : 'disabled' ?>>↓</button></form></div>
+        <span class="ta-ph" style="background:linear-gradient(135deg,<?= $tPal[crc32($t['id']) % 5] ?>)"><?php if ($t['foto']): ?><img src="../assets/testimoni/<?= e($t['foto']) ?>" alt=""><?php else: ?><?= e(testi_initials($t['nama'])) ?><?php endif; ?></span>
+        <div style="flex:1;min-width:0"><b style="font-size:14px"><?= e($t['nama']) ?></b> <span style="font-size:12.5px;color:var(--mut)"><?= $t['peranan'] !== '' ? '· ' . e($t['peranan']) : '' ?></span>
+          <div style="font-size:12.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">“<?= e($t['teks']) ?>”</div>
+          <div style="font-size:11.5px;color:var(--link)"><?= str_repeat('★', $t['bintang']) . str_repeat('☆', 5 - $t['bintang']) ?> <span style="color:var(--mut)">· <?= $t['pakej'] ? e(ucfirst($t['pakej'])) : 'Tiada pakej' ?><?= testi_verified($t) ? ' · ✓ Pembeli sah' : '' ?></span></div></div>
+        <form method="post"><?= $hid('testi_papar', $t['id']) ?><button class="ta-pill <?= $on ? 'on' : '' ?>" aria-pressed="<?= $on ? 'true' : 'false' ?>"><?= $on ? '● Dipapar' : (empty($t['izin']) ? '○ Tiada izin' : '○ Disembunyi') ?></button></form>
+        <a class="btn sm" href="?tab=testimoni&amp;ubah=<?= e(rawurlencode($t['id'])) ?>">Ubah</a>
+      </div>
+      <?php endforeach; if (!$tAll): ?><div style="padding:30px 20px;text-align:center;color:var(--mut)">Belum ada testimoni. Tekan <b>+ Tambah testimoni</b>.</div><?php endif; ?>
+    </div>
+
+    <?php if ($tEdit): $isNew = $tEdit['id'] === ''; ?>
+    <form class="f" method="post" enctype="multipart/form-data" id="borang-testi" style="border:2px solid var(--ink)">
+      <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="testi_simpan"><input type="hidden" name="id" value="<?= e($tEdit['id']) ?>">
+      <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0"><?= $isNew ? 'Tambah testimoni' : 'Ubah testimoni' ?></h3><a href="?tab=testimoni" aria-label="Tutup" style="font-size:22px;text-decoration:none;color:var(--ink)">×</a></div>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">
+        <div style="flex:0 0 150px;display:grid;gap:8px;justify-items:center">
+          <span class="ta-big" id="taPrev" style="background:linear-gradient(135deg,<?= $tPal[crc32($tEdit['id'] ?: 'x') % 5] ?>)"><?php if ($tEdit['foto']): ?><img src="../assets/testimoni/<?= e($tEdit['foto']) ?>" alt="Gambar semasa"><?php else: ?><?= e(testi_initials($tEdit['nama'] ?: '?')) ?><?php endif; ?></span>
+          <label class="btn sm" style="width:100%;cursor:pointer">Pilih gambar…<input type="file" name="foto" accept="image/jpeg,image/png,image/webp" id="taFile" style="position:absolute;width:1px;height:1px;opacity:0"></label>
+          <?php if ($tEdit['foto']): ?><label class="check" style="font-size:12.5px"><input type="checkbox" name="buang_foto" value="1"> Buang gambar</label><?php endif; ?>
+          <span style="font-size:11.5px;color:var(--mut);text-align:center">JPG / PNG / WebP · dipotong segi empat &amp; dikecilkan automatik</span>
+        </div>
+        <div style="flex:1 1 300px;display:grid;gap:12px">
+          <div class="grid g2" style="gap:12px">
+            <label class="l">Nama dipapar<input class="i" name="nama" maxlength="60" required value="<?= e($tEdit['nama']) ?>" placeholder="Cikgu Aminah"></label>
+            <label class="l">Jawatan &amp; sekolah<input class="i" name="peranan" maxlength="90" value="<?= e($tEdit['peranan']) ?>" placeholder="Guru Kelas · SK ..., Kedah"></label>
+          </div>
+          <label class="l"><span style="display:flex;justify-content:space-between">Testimoni <span class="h mono" id="taCnt"><?= mb_strlen($tEdit['teks']) ?> / 280</span></span><textarea class="i" name="teks" id="taTeks" maxlength="280" rows="4" required><?= e($tEdit['teks']) ?></textarea></label>
+          <div style="display:flex;gap:22px;flex-wrap:wrap">
+            <fieldset class="ta-fs"><legend>Bintang</legend><div class="ta-stars"><?php for ($b = 5; $b >= 1; $b--): ?><input type="radio" name="bintang" id="b<?= $b ?>" value="<?= $b ?>" <?= (int)$tEdit['bintang'] === $b ? 'checked' : '' ?>><label for="b<?= $b ?>" title="<?= $b ?> bintang">★</label><?php endfor; ?></div></fieldset>
+            <fieldset class="ta-fs"><legend>Pakej</legend><div style="display:flex;gap:12px"><?php foreach (['basic' => 'Basic', 'advance' => 'Advance', '' => 'Tiada'] as $v => $l): ?><label class="check" style="margin:0"><input type="radio" name="pakej" value="<?= $v ?>" <?= $tEdit['pakej'] === $v ? 'checked' : '' ?>> <?= $l ?></label><?php endforeach; ?></div></fieldset>
+          </div>
+          <label class="l">No. pesanan <span class="h">pilihan — lencana “✓ Pembeli sah” bila sepadan dengan pesanan berbayar</span><input class="i mono" name="pesanan" maxlength="20" value="<?= e($tEdit['pesanan']) ?>" placeholder="MK261215-XXXX"></label>
+          <label class="check" style="background:<?= $tEdit['izin'] ? 'var(--ok-bg,#E3F9EC)' : '#FFF1EB' ?>;padding:10px 12px;border-radius:8px"><input type="checkbox" name="izin" value="1" <?= $tEdit['izin'] ? 'checked' : '' ?>><span><b>Guru ini telah memberi izin</b> nama, gambar &amp; kata-katanya dipaparkan di laman MyKlas. Wajib sebelum boleh dipapar.</span></label>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:14px">
+        <span id="taIzinMsg" class="note warn" hidden style="flex:1 1 100%;margin:0">Tandakan kotak izin guru dahulu — atau tekan <b>Simpan sebagai draf</b>.</span>
+        <button class="btn primary" name="simpan" value="papar" id="taPapar" style="flex:1 1 180px">Simpan &amp; Papar</button>
+        <button class="btn" name="simpan" value="draf">Simpan sebagai draf</button>
+      </div>
+    </form>
+    <?php if (!$isNew): ?><form method="post" onsubmit="return confirm('Padam testimoni ini? Gambarnya juga dipadam.')"><?= $hid('testi_padam', $tEdit['id']) ?><button class="btn sm" style="color:#A3261B">Padam testimoni</button></form><?php endif; ?>
+    <?php endif; ?>
+
+    <form class="f" method="post" style="padding:20px">
+      <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="act" value="testi_tetapan">
+      <h3 style="margin:0;font-size:16px">Tetapan bahagian</h3>
+      <label class="check"><input type="checkbox" name="on" value="1" <?= $td['on'] ? 'checked' : '' ?>> Papar bahagian testimoni di laman utama</label>
+      <div class="grid g2" style="gap:12px;grid-template-columns:2fr 1fr">
+        <label class="l">Tajuk bahagian<input class="i" name="tajuk" maxlength="90" value="<?= e($td['tajuk']) ?>"></label>
+        <label class="l">Tukar slaid setiap<select class="i" name="laju"><?php foreach ([5 => '5 saat', 7 => '7 saat', 10 => '10 saat', 0 => 'Tidak automatik'] as $v => $l): ?><option value="<?= $v ?>" <?= $td['laju'] === $v ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></label>
+      </div>
+      <button class="btn sm" style="justify-self:start">Simpan tetapan</button>
+    </form>
+  </div>
+
+  <div class="ta-col">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="eyebrow" style="margin:0">Pratonton — laman utama</span><a href="../#testimoni" target="_blank" style="font-size:13px">Buka laman utama ↗</a></div>
+    <div class="ta-prev"><?php $testi = $td; $root = '../'; $preview = true; require dirname(__DIR__) . '/partials/testimoni.php'; ?></div>
+    <div class="note" style="font-size:13.5px;line-height:1.55">Slaid bertukar automatik dan berhenti bila tetikus di atasnya; boleh diklik anak panah, gambar kecil, atau dileret di telefon. Hanya testimoni bertanda <b>izin</b> boleh dipapar. Gambar disimpan dalam <span class="mono">assets/testimoni/</span> di server.</div>
+  </div>
+  </div>
+  <script>
+  (function () { var t = document.getElementById('taTeks'), c = document.getElementById('taCnt'), f = document.getElementById('taFile'), pv = document.getElementById('taPrev');
+    if (t) t.addEventListener('input', function () { c.textContent = t.value.length + ' / 280'; });
+    var bp = document.getElementById('taPapar'), iz = document.querySelector('#borang-testi input[name=izin]'), im = document.getElementById('taIzinMsg');
+    if (bp) bp.addEventListener('click', function (e) { if (!iz.checked) { e.preventDefault(); im.hidden = false; iz.focus(); } });
+    if (iz) iz.addEventListener('change', function () { if (iz.checked) im.hidden = true; });
+    if (f) f.addEventListener('change', function () { if (!f.files[0]) return; var u = URL.createObjectURL(f.files[0]); pv.innerHTML = '<img alt="Gambar baharu" src="' + u + '">'; });
+  })();
+  </script>
 
 <?php else:
   $lic = licences();

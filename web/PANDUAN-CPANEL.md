@@ -45,6 +45,7 @@ Log ralat Stripe (jika ada): `data/stripe.log`. Sandarkan folder `data/` seperti
 ## 5. Admin
 Buka **https://myklass.bijakbizzi.com/admin/** dan log masuk.
 - **Harga & bayaran**: isi bank, no. akaun, nama pemilik, no. WhatsApp, muat naik kod QR DuitNow. Harga boleh diubah bila-bila masa (lalai 29.90 / 49.90 / 20).
+- **Testimoni**: Admin › Testimoni › **+ Tambah testimoni** — gambar, nama, jawatan & sekolah, teks (maks 280 aksara), bintang, pakej. Tandakan **izin guru** (wajib sebelum dipapar), kemudian **Simpan & Papar**. Susun dengan ↑ ↓, sembunyi dengan butang Dipapar. Gambar disimpan dalam `assets/testimoni/` — sandarkan folder ini bersama `data/`. Bahagian testimoni hanya muncul di laman utama bila ada sekurang-kurangnya satu testimoni dipapar.
 - **Pesanan (Stripe)**: tiada tindakan diperlukan — key dihantar automatik dan anda terima emel "Dibayar (Stripe)". Butiran pesanan memaut ke bayaran dalam dashboard Stripe.
 - **Pesanan (manual, jika Stripe tidak diisi)**: bila pembeli muat naik bukti bayaran, anda terima emel. Semak bukti, kemudian tekan **Sahkan bayaran & hantar key** — key dijana dan diemel automatik.
 - **Key lesen**: jana key manual (cth. jualan tunai/pukal sekolah) dan semak key.

@@ -271,6 +271,59 @@ function stripe_paid(array $sess): ?array {
     return $o;
 }
 
+// ---------- Testimoni (Admin › Testimoni → carousel di laman utama) ----------
+const TESTI_DIR = __DIR__ . '/assets/testimoni';
+function testi_data(): array {
+    $d = read_json('testimoni.json', []);
+    return ['on' => $d['on'] ?? true, 'tajuk' => $d['tajuk'] ?? 'Apa kata guru yang menggunakan MyKlas', 'laju' => (int)($d['laju'] ?? 7), 'items' => $d['items'] ?? []];
+}
+function testi_save(array $d): void { write_json('testimoni.json', $d); }
+/** Testimoni yang boleh dipapar: aktif DAN ada izin guru. */
+function testi_shown(?array $d = null): array {
+    $d = $d ?? testi_data();
+    return array_values(array_filter($d['items'], fn($t) => !empty($t['aktif']) && !empty($t['izin'])));
+}
+/** Lencana "Pembeli sah": no. pesanan wujud & sudah dibayar. */
+function testi_verified(array $t): bool {
+    if (empty($t['pesanan'])) return false;
+    $o = find_order((string)$t['pesanan']);
+    return $o && $o['status'] === 'selesai';
+}
+/** Gambar testimoni: potong segi empat di tengah, 600×600 JPEG. Pulang nama fail dalam assets/testimoni/. */
+function testi_photo_save(string $tmp): string {
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
+    $ext = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$mime] ?? null;
+    if (!$ext) throw new RuntimeException('Gambar mesti JPG, PNG atau WebP.');
+    if (filesize($tmp) > 8 * 1048576) throw new RuntimeException('Gambar terlalu besar (maksimum 8 MB).');
+    if (!is_dir(TESTI_DIR)) mkdir(TESTI_DIR, 0755, true);
+    if (!is_file(TESTI_DIR . '/.htaccess')) file_put_contents(TESTI_DIR . '/.htaccess', "<FilesMatch \"\\.(?i:php|phtml|phar|pl|py|cgi|sh)$\">\n  Require all denied\n</FilesMatch>\nOptions -Indexes\n");
+    $name = 't-' . bin2hex(random_bytes(6));
+    if (function_exists('imagecreatetruecolor')) {
+        $src = $ext === 'jpg' ? @imagecreatefromjpeg($tmp) : ($ext === 'png' ? @imagecreatefrompng($tmp) : (function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($tmp) : false));
+        if (!$src) throw new RuntimeException('Gambar tidak dapat dibaca.');
+        if ($ext === 'jpg' && function_exists('exif_read_data')) { // ikut orientasi kamera telefon
+            $o = (int)(@exif_read_data($tmp)['Orientation'] ?? 1);
+            if ($o === 3) $src = imagerotate($src, 180, 0); elseif ($o === 6) $src = imagerotate($src, -90, 0); elseif ($o === 8) $src = imagerotate($src, 90, 0);
+        }
+        $w = imagesx($src); $h = imagesy($src); $s = min($w, $h); $out = 600;
+        $dst = imagecreatetruecolor($out, $out);
+        imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+        imagecopyresampled($dst, $src, 0, 0, (int)(($w - $s) / 2), (int)(($h - $s) / 3), $out, $out, $s, $s); // potong sedikit ke atas (muka)
+        imagejpeg($dst, TESTI_DIR . "/$name.jpg", 82);
+        imagedestroy($src); imagedestroy($dst);
+        return "$name.jpg";
+    }
+    if (filesize($tmp) > 2 * 1048576) throw new RuntimeException('Pelayan tiada GD — gunakan gambar di bawah 2 MB.');
+    move_uploaded_file($tmp, TESTI_DIR . "/$name.$ext") || copy($tmp, TESTI_DIR . "/$name.$ext");
+    return "$name.$ext";
+}
+function testi_photo_delete(string $f): void { if ($f !== '' && preg_match('/^t-[a-f0-9]{12}\.(jpg|png|webp)$/', $f)) @unlink(TESTI_DIR . '/' . $f); }
+function testi_initials(string $n): string {
+    $n = trim(preg_replace('/^(cikgu|puan|encik|tuan|dr\.?|ts\.?)\s+/i', '', $n));
+    $w = preg_split('/\s+/', $n, -1, PREG_SPLIT_NO_EMPTY);
+    return mb_strtoupper(implode('', array_map(fn($x) => mb_substr($x, 0, 1), array_slice($w, 0, 2)))) ?: '?';
+}
+
 const STATUS = [
     'baru'   => 'Menunggu bayaran',
     'bukti'  => 'Bukti bayaran diterima',

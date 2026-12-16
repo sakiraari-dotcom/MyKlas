@@ -18,3 +18,4 @@ web/config.php
 web/data/*
 !web/data/.htaccess
 web/muat-turun/*.exe
+web/assets/testimoni/

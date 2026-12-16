@@ -2,6 +2,26 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.2.6 · Laman jualan: carousel testimoni bergambar, dikawal dari admin (ikut mockup)
+- **Bahagian "Testimoni" di laman utama** (sebelum Harga):
+  - carousel kad bergambar dengan petikan, nama, jawatan & sekolah, bintang dan lencana pakej;
+  - purata bintang;
+  - slaid bertukar automatik dan berhenti bila tetikus di atasnya;
+  - anak panah, gambar kecil untuk melompat, leret di telefon dan kekunci ← →;
+  - menghormati tetapan "kurangkan animasi";
+  - susun atur menegak di telefon.
+- **Tab baharu Admin › Testimoni:**
+  - tambah, ubah dan padam testimoni;
+  - muat naik gambar (JPG / PNG / WebP), dipotong segi empat 600×600 dan mengikut orientasi kamera telefon;
+  - susun ↑ ↓, butang Dipapar / Disembunyi, Simpan sebagai draf;
+  - tetapan bahagian: papar atau sembunyi, tajuk, dan kelajuan slaid (5 / 7 / 10 saat / manual);
+  - pratonton langsung laman utama dalam admin.
+- **Izin guru wajib** sebelum testimoni boleh dipapar. Ia disemak di pelayar dan di server, dan isian borang dikekalkan jika ditolak.
+- **Lencana "✓ Pembeli sah"** dipaparkan bila no. pesanan sepadan dengan pesanan yang sudah dibayar.
+- **Storan:**
+  - `data/testimoni.json`;
+  - gambar dalam `assets/testimoni/` (fail skrip disekat oleh .htaccess, senarai folder dimatikan).
+
 ## 1.2.5 · Semakan emel automatik Stripe (pembetulan)
 - **Pautan dalam emel yang dihantar dari webhook** kini betul: `https://domain/pesanan.php?…`, bukan `/api/pesanan.php`. Pautan "Urus di /admin" dan "Muat turun" juga dibetulkan.
 - **Jika penjanaan key gagal selepas bayaran**, pesanan dibuka semula dengan catatan, dan webhook dicuba semula oleh Stripe. Sebelum ini pesanan boleh tersekat sebagai "selesai" tanpa key.

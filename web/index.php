@@ -193,6 +193,8 @@ $shots = [
   </div>
 </section>
 
+<?php $testi = testi_data(); $root = ''; require __DIR__ . '/partials/testimoni.php'; ?>
+
 <section id="harga">
   <div class="wrap">
     <div class="sec-head" style="margin-left:auto;margin-right:auto;text-align:center">
