@@ -476,3 +476,75 @@ test('Surat JPN/PPD: snap halaman → PDF, muat naik PDF, peringatan tarikh tind
   assert.strictEqual(fs.existsSync(file), false);
   assert.strictEqual((await api.call('letters.list', { role_id: rid })).length, 1);
 });
+
+test('Sasaran TP (Tahap 1): mod automatik ikut kelas, OTR/ETR dalam TP, status, TOV daripada PBD sesi lepas & peperiksaan TP', async () => {
+  const { api } = setup();
+  await api.call('license.startTrial');
+  const STP = require('../src/core/sasaran-tp');
+  // logik asas
+  assert.deepStrictEqual((({ otr1, otr2, etr }) => ({ otr1, otr2, etr }))(STP.plan({ tov: 2, rise: 2 })), { otr1: 3, otr2: 4, etr: 4 });
+  assert.strictEqual(STP.plan({ tov: 1, rise: 1, min3: true }).etr, 3, 'minimum TP3');
+  assert.strictEqual(STP.plan({ tov: 1, rise: 1, min3: false }).etr, 2);
+  assert.deepStrictEqual((({ otr1, otr2, etr }) => ({ otr1, otr2, etr }))(STP.plan({ tov: 6, rise: 2 })), { otr1: 6, otr2: 6, etr: 6 });
+  assert.strictEqual(STP.plan({ tov: 3, ar1: 5, rise: 1 }).status, 'Melepasi');
+  assert.strictEqual(STP.plan({ tov: 3, ar1: 4, rise: 1 }).status, 'Capai');
+  assert.strictEqual(STP.plan({ tov: 4, ar1: 4, rise: 2 }).status, 'Hampir');
+  assert.strictEqual(STP.plan({ tov: 2, ar1: 2, rise: 1 }).status, 'Perlu intervensi', 'TP1–2 tanpa melepasi');
+  assert.strictEqual(STP.plan({ tov: 4, ar1: 4, ar2: 4, rise: 2 }).status, 'Perlu intervensi', 'AR2 dibanding ETR, kurang 2 TP');
+
+  // sesi 2026: kelas 1 Arif, PBD Akhir Tahun
+  const { id: c1 } = await api.call('classes.add', { name: '1 Arif' });
+  const { id: sub } = await api.call('subjects.add', { name: 'Bahasa Melayu', class_ids: [c1] });
+  const a = await api.call('students.add', { class_id: c1, name: 'Adam' });
+  const b = await api.call('students.add', { class_id: c1, name: 'Batrisya' });
+  await api.call('pbd.set', { student_id: a.id, subject_id: sub, tp: 2, term: 'Akhir Tahun' });
+  await api.call('pbd.set', { student_id: b.id, subject_id: sub, tp: 5, term: 'Akhir Tahun' });
+  // naik kelas → 2 Arif (sesi baharu)
+  const yr = (await api.call('promote.preview'))[0].session_year;
+  await api.call('promote.run', { mapping: [{ from: c1, to: '2 Arif' }], newYear: yr + 1 });
+  const c2 = (await api.call('classes.list')).find((c) => c.name === '2 Arif').id;
+  const { id: c4 } = await api.call('classes.add', { name: '4 Bestari' });
+  assert.strictEqual((await api.call('targets.settings', { class_id: c2, subject_id: sub })).mode, 'tp', 'Tahap 1 → TP');
+  assert.strictEqual((await api.call('targets.settings', { class_id: c4, subject_id: sub })).mode, 'pct', 'Tahap 2 → peratus');
+
+  const src = await api.call('targets.tpSources', { class_id: c2, subject_id: sub });
+  assert.strictEqual(src.find((s) => s.id === 'pbd-lepas').n, 2);
+  assert.strictEqual(await api.call('targets.importTovTp', { class_id: c2, subject_id: sub, source: 'pbd-lepas' }), 2);
+  let g = await api.call('targets.gridTp', { class_id: c2, subject_id: sub });
+  const ra = g.rows.find((r) => r.name === 'Adam'), rb = g.rows.find((r) => r.name === 'Batrisya');
+  assert.deepStrictEqual([ra.tov, ra.otr1, ra.otr2, ra.etr], [2, 3, 3, 3], 'TOV2 +1 → ETR3');
+  assert.deepStrictEqual([rb.tov, rb.etr], [5, 6]);
+  assert.strictEqual(g.master.tov, 50); assert.strictEqual(g.master.etr, 100);
+  assert.deepStrictEqual(g.hc.tov, [0, 1, 0, 0, 1, 0]);
+
+  // AR1 daripada PBD Pertengahan Tahun (sesi semasa)
+  await api.call('pbd.set', { student_id: ra.id, subject_id: sub, tp: 2, term: 'Pertengahan Tahun' });
+  await api.call('pbd.set', { student_id: rb.id, subject_id: sub, tp: 6, term: 'Pertengahan Tahun' });
+  g = await api.call('targets.gridTp', { class_id: c2, subject_id: sub });
+  assert.strictEqual(g.rows.find((r) => r.id === ra.id).status, 'Perlu intervensi');
+  assert.strictEqual(g.rows.find((r) => r.id === rb.id).status, 'Capai', 'TOV5 → OTR1 TP6, AR1 TP6');
+  assert.strictEqual(g.intervention.length, 1);
+
+  // tetapan: +2 TP, ETR manual, set semula
+  await api.call('targets.setSettings', { class_id: c2, subject_id: sub, rise_tp: 2 });
+  g = await api.call('targets.gridTp', { class_id: c2, subject_id: sub });
+  assert.strictEqual(g.rows.find((r) => r.id === ra.id).etr, 4);
+  await api.call('targets.setTp', { student_id: ra.id, subject_id: sub, field: 'etr', value: 5 });
+  g = await api.call('targets.gridTp', { class_id: c2, subject_id: sub });
+  const m = g.rows.find((r) => r.id === ra.id);
+  assert.deepStrictEqual([m.etr, m.manual.etr, m.otr1, m.otr2], [5, true, 3, 4]);
+  await assert.rejects(api.call('targets.setTp', { student_id: ra.id, subject_id: sub, field: 'etr', value: 7 }), /1 hingga 6/);
+  await api.call('targets.resetTp', { class_id: c2, subject_id: sub });
+  assert.strictEqual((await api.call('targets.gridTp', { class_id: c2, subject_id: sub })).rows.find((r) => r.id === ra.id).etr, 4);
+  // tukar ukuran secara manual & kembali ke automatik
+  assert.strictEqual((await api.call('targets.setSettings', { class_id: c2, subject_id: sub, mode: 'pct' })).mode, 'pct');
+  assert.strictEqual((await api.call('targets.setSettings', { class_id: c2, subject_id: sub, mode: 'auto' })).mode, 'tp');
+
+  // TOV daripada peperiksaan berjenis TP
+  const ex = await api.call('exams.add', { name: 'Pentaksiran Awal Tahun', kind: 'Ujian', subject_id: sub, class_id: c2, mark_type: 'tp' });
+  await api.call('exams.setMark', { exam_id: ex.id, student_id: ra.id, value: 3 });
+  assert.strictEqual(await api.call('targets.importTovTp', { class_id: c2, subject_id: sub, source: `exam:${ex.id}` }), 1);
+  assert.strictEqual((await api.call('targets.gridTp', { class_id: c2, subject_id: sub })).rows.find((r) => r.id === ra.id).tov, 3);
+  const exp = await api.call('targets.exportTp', { class_id: c2, subject_id: sub });
+  assert.strictEqual(exp.murid[0].TOV, 'TP3'); assert.strictEqual(exp.headcount.length, 4);
+});

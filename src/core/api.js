@@ -12,6 +12,7 @@ const { detect, grade: gradeOmr } = require('./omr/detect');
 const { parseKey } = require('./license');
 const PJ = require('./pajsk');
 const LT = require('./letters');
+const STP = require('./sasaran-tp');
 
 class ApiError extends Error { constructor(msg, code = 'ralat') { super(msg); this.code = code; } }
 
@@ -936,6 +937,103 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
       .run(student_id, subject_id, v.tov, v.otr1, v.otr2, v.etr, v.ar1, v.ar2, v.manual ? 1 : 0);
     return true;
   };
+  // ---------- Sasaran dalam TP (Tahap 1) ----------
+  const tSet = (class_id, subject_id) => {
+    const c = q('SELECT id, name, level FROM classes WHERE id=?').get(class_id);
+    if (!c) throw new ApiError('Kelas tidak dijumpai');
+    const level = c.level ?? U.classLevel(c.name);
+    const s = q('SELECT * FROM target_settings WHERE class_id=? AND subject_id=?').get(class_id, subject_id) || {};
+    const auto = level != null && level <= 3 ? 'tp' : 'pct';
+    return { mode: s.mode || auto, auto, explicit: !!s.mode, level, rise_tp: s.rise_tp || 1, min3: s.min3 == null ? true : !!s.min3 };
+  };
+  H['targets.settings'] = ({ class_id, subject_id }) => { need('sasaran'); return tSet(class_id, subject_id); };
+  H['targets.setSettings'] = ({ class_id, subject_id, mode, rise_tp, min3 }) => {
+    need('sasaran');
+    const cur = tSet(class_id, subject_id);
+    const m = mode === undefined ? (cur.explicit ? cur.mode : null) : (mode === 'auto' || mode === cur.auto ? null : mode);
+    if (m != null && !['tp', 'pct'].includes(m)) throw new ApiError('Ukuran mesti TP atau peratus');
+    const r = rise_tp === undefined ? cur.rise_tp : Number(rise_tp);
+    if (![1, 2].includes(r)) throw new ApiError('Kenaikan TP mesti +1 atau +2');
+    const mn = min3 === undefined ? cur.min3 : !!min3;
+    q(`INSERT INTO target_settings(class_id,subject_id,mode,rise_tp,min3) VALUES(?,?,?,?,?)
+       ON CONFLICT(class_id,subject_id) DO UPDATE SET mode=excluded.mode, rise_tp=excluded.rise_tp, min3=excluded.min3`).run(class_id, subject_id, m, r, mn ? 1 : 0);
+    return tSet(class_id, subject_id);
+  };
+  /** TP daripada PBD bagi murid kelas ini; lepas=true → TP murid yang sama (person_id) di kelas sesi lepas. */
+  const pbdTp = (class_id, subject_id, term, lepas) => {
+    const sql = lepas
+      ? `SELECT s.id student_id, p.tp FROM students s JOIN students o ON o.person_id=s.person_id AND o.id<>s.id
+           JOIN classes oc ON oc.id=o.class_id AND oc.session_year<(SELECT session_year FROM classes WHERE id=?)
+           JOIN pbd p ON p.student_id=o.id AND p.subject_id=? AND p.term=?
+         WHERE s.class_id=? ORDER BY oc.session_year ASC`
+      : `SELECT p.student_id, p.tp FROM pbd p JOIN students s ON s.id=p.student_id WHERE s.class_id=? AND p.subject_id=? AND p.term=?`;
+    const rows = lepas ? q(sql).all(class_id, subject_id, term, class_id) : q(sql).all(class_id, subject_id, term);
+    return new Map(rows.map((r) => [r.student_id, r.tp])); // sesi terkini menang (ORDER BY ASC)
+  };
+  H['targets.gridTp'] = ({ class_id, subject_id }) => {
+    need('sasaran');
+    const st = tSet(class_id, subject_id);
+    const studs = H['students.list']({ class_id });
+    const recs = new Map(q('SELECT * FROM targets WHERE subject_id=? AND student_id IN (SELECT id FROM students WHERE class_id=?)').all(subject_id, class_id).map((r) => [r.student_id, r]));
+    const mid = pbdTp(class_id, subject_id, 'Pertengahan Tahun', false), end = pbdTp(class_id, subject_id, 'Akhir Tahun', false);
+    const rows = studs.map((s) => {
+      const t = recs.get(s.id) || {};
+      const tov = t.tov_tp ?? null, ar1 = t.ar1_tp ?? mid.get(s.id) ?? null, ar2 = t.ar2_tp ?? end.get(s.id) ?? null;
+      const manual = {}; if (t.etr_tp != null) manual.etr = t.etr_tp; if (t.otr1_tp != null) manual.otr1 = t.otr1_tp; if (t.otr2_tp != null) manual.otr2 = t.otr2_tp;
+      const p = STP.plan({ tov, ar1, ar2, manual, rise: st.rise_tp, min3: st.min3 });
+      return { ...s, tov, otr1: p.otr1, otr2: p.otr2, etr: p.etr, ar1, ar2, diff: p.diff, status: p.status, manual: { etr: manual.etr != null, otr1: manual.otr1 != null, otr2: manual.otr2 != null } };
+    });
+    return { settings: st, rows, ...STP.summary(rows) };
+  };
+  /** Ubah satu nilai TP: tov, otr1, otr2, etr (null = kembali ke kiraan automatik bagi OTR/ETR). */
+  H['targets.setTp'] = ({ student_id, subject_id, field, value }) => {
+    need('sasaran');
+    if (!['tov', 'otr1', 'otr2', 'etr'].includes(field)) throw new ApiError('Medan tidak sah');
+    const v = STP.okTp(value); if (v === undefined) throw new ApiError('TP mesti 1 hingga 6');
+    q('INSERT INTO targets(student_id,subject_id) VALUES(?,?) ON CONFLICT(student_id,subject_id) DO NOTHING').run(student_id, subject_id);
+    q(`UPDATE targets SET ${field}_tp=? WHERE student_id=? AND subject_id=?`).run(v, student_id, subject_id);
+    if (field === 'tov') q('UPDATE targets SET otr1_tp=NULL, otr2_tp=NULL WHERE student_id=? AND subject_id=?').run(student_id, subject_id); // OTR dikira semula
+    return true;
+  };
+  H['targets.resetTp'] = ({ class_id, subject_id }) => {
+    need('sasaran');
+    q('UPDATE targets SET otr1_tp=NULL, otr2_tp=NULL, etr_tp=NULL WHERE subject_id=? AND student_id IN (SELECT id FROM students WHERE class_id=?)').run(subject_id, class_id);
+    return true;
+  };
+  /** Sumber TOV yang boleh dipilih, dengan bilangan murid yang ada TP. */
+  H['targets.tpSources'] = ({ class_id, subject_id }) => {
+    need('sasaran');
+    const out = [
+      { id: 'pbd-lepas', name: 'TP Akhir Tahun sesi lepas (PBD)', n: pbdTp(class_id, subject_id, 'Akhir Tahun', true).size },
+      { id: 'pbd-semasa', name: 'TP Semasa sekarang (PBD)', n: pbdTp(class_id, subject_id, 'Semasa', false).size },
+    ];
+    for (const e of q("SELECT e.id, e.name, (SELECT COUNT(*) FROM exam_results r WHERE r.exam_id=e.id AND r.score BETWEEN 1 AND 6) n FROM exams e WHERE e.class_id=? AND e.subject_id=? AND e.mark_type='tp' ORDER BY e.date DESC").all(class_id, subject_id))
+      out.push({ id: `exam:${e.id}`, name: `Peperiksaan TP: ${e.name}`, n: e.n });
+    return out;
+  };
+  H['targets.importTovTp'] = ({ class_id, subject_id, source }) => {
+    need('sasaran');
+    let m;
+    if (source === 'pbd-lepas') m = pbdTp(class_id, subject_id, 'Akhir Tahun', true);
+    else if (source === 'pbd-semasa') m = pbdTp(class_id, subject_id, 'Semasa', false);
+    else if (/^exam:\d+$/.test(source || '')) {
+      const id = Number(source.slice(5));
+      const e = q("SELECT id FROM exams WHERE id=? AND class_id=? AND mark_type='tp'").get(id, class_id);
+      if (!e) throw new ApiError('Peperiksaan TP tidak dijumpai');
+      m = new Map(q('SELECT student_id, CAST(score AS INTEGER) tp FROM exam_results WHERE exam_id=? AND score BETWEEN 1 AND 6').all(id).map((r) => [r.student_id, r.tp]));
+    } else throw new ApiError('Sumber TOV tidak sah');
+    tx(() => { for (const [sid, tp] of m) H['targets.setTp']({ student_id: sid, subject_id, field: 'tov', value: tp }); });
+    return m.size;
+  };
+  H['targets.exportTp'] = ({ class_id, subject_id }) => {
+    const g = H['targets.gridTp']({ class_id, subject_id });
+    const T = (v) => (v == null ? '' : `TP${v}`);
+    return {
+      murid: g.rows.map((r) => ({ Bil: r.no, Nama: r.name, TOV: T(r.tov), OTR1: T(r.otr1), OTR2: T(r.otr2), ETR: T(r.etr), AR1: T(r.ar1), AR2: T(r.ar2), Status: r.status || '' })),
+      headcount: [['TOV', 'tov'], ['ETR', 'etr'], ['AR1', 'ar1'], ['AR2', 'ar2']].map(([n, k]) => ({ '': n, TP1: g.hc[k][0], TP2: g.hc[k][1], TP3: g.hc[k][2], TP4: g.hc[k][3], TP5: g.hc[k][4], TP6: g.hc[k][5], 'Menguasai TP3+ (%)': g.master[k] ?? '' })),
+    };
+  };
+
   H['targets.importTov'] = ({ class_id, subject_id, exam_id }) => {
     need('sasaran');
     const rs = q('SELECT student_id, percent FROM exam_results WHERE exam_id=? AND student_id IN (SELECT id FROM students WHERE class_id=?)').all(exam_id, class_id);

@@ -2,6 +2,33 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.2.7 · Analisis Sasaran: mod TP 1–6 untuk Tahap 1 (ikut mockup 16b)
+- **Ukuran sasaran dipilih automatik ikut kelas:**
+  - kelas Tahun 1–3 menggunakan **TP 1–6**, dan Tahun 4–6 kekal **peratus & gred A–E**;
+  - boleh ditukar secara manual bagi subjek tertentu, dengan pautan "kembali ke automatik".
+- **TOV dalam TP diisi daripada sumber berikut:**
+  - **TP Akhir Tahun sesi lepas** (PBD murid yang sama di kelas lama, selepas naik kelas);
+  - TP Semasa (PBD);
+  - peperiksaan berjenis TP;
+  - atau dipilih terus dalam jadual.
+- **AR1 dan AR2 diambil automatik** daripada TP Pertengahan Tahun dan TP Akhir Tahun dalam PBD.
+- **Kenaikan dalam TP:**
+  - pilihan **+1 TP** atau **+2 TP**, dengan pilihan **ETR sekurang-kurangnya TP3** (tahap minimum menguasai);
+  - ETR tidak melebihi TP6;
+  - OTR1 dan OTR2 dibundarkan ke atas, jadi sentiasa nombor bulat dan tidak pernah turun.
+- **OTR/ETR boleh diubah sendiri** (ditanda ✎), dengan butang kembali ke kiraan automatik, satu per satu atau semua sekali.
+- **Status ikut TP:**
+  - AR1 dibanding OTR1, AR2 dibanding ETR;
+  - Melepasi / Capai / Hampir / Perlu intervensi;
+  - murid yang masih TP1–2 ditanda perlu intervensi.
+- **Ringkasan dan headcount:**
+  - **% menguasai (TP3+)** untuk TOV, ETR dan terkini, menggantikan "% lulus";
+  - **headcount TP1–TP6** untuk TOV, ETR, AR1 dan AR2, menggantikan gred A–E;
+  - senarai murid perlu intervensi.
+- **Eksport Excel** dua helaian (Sasaran TP & Headcount TP), dan cetak headcount TP.
+- **Pangkalan data:** migrasi 9. Nilai TP disimpan berasingan daripada peratus, jadi menukar ukuran tidak merosakkan data. Tetapan disimpan ikut kelas & subjek.
+- **Ujian automatik baharu** untuk pengiraan TP, status, sumber TOV (PBD sesi lepas & peperiksaan TP) dan tetapan.
+
 ## 1.2.6 · Laman jualan: carousel testimoni bergambar, dikawal dari admin (ikut mockup)
 - **Bahagian "Testimoni" di laman utama** (sebelum Harga):
   - carousel kad bergambar dengan petikan, nama, jawatan & sekolah, bintang dan lencana pakej;

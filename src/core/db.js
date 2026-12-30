@@ -297,6 +297,19 @@ const MIGRATIONS = [
      created_at TEXT NOT NULL DEFAULT (datetime('now'))
    );
    CREATE INDEX letters_role ON letters(role_id);`,
+  // 9 · Sasaran dalam TP (Tahap 1): nilai TP berasingan daripada peratus, tetapan ukuran ikut kelas & subjek
+  `ALTER TABLE targets ADD COLUMN tov_tp INTEGER;
+   ALTER TABLE targets ADD COLUMN otr1_tp INTEGER;
+   ALTER TABLE targets ADD COLUMN otr2_tp INTEGER;
+   ALTER TABLE targets ADD COLUMN etr_tp INTEGER;
+   ALTER TABLE targets ADD COLUMN ar1_tp INTEGER;
+   ALTER TABLE targets ADD COLUMN ar2_tp INTEGER;
+   CREATE TABLE target_settings (
+     class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+     subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+     mode TEXT CHECK (mode IN ('tp','pct')), rise_tp INTEGER NOT NULL DEFAULT 1, min3 INTEGER NOT NULL DEFAULT 1,
+     PRIMARY KEY (class_id, subject_id)
+   );`,
 ];
 
 function open(file) {
