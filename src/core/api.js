@@ -274,11 +274,72 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
       return { id: info.lastInsertRowid };
     } catch (e) { throw new ApiError('Kelas ini sudah wujud bagi sesi semasa', 'duplikat'); }
   };
-  H['classes.rename'] = ({ id, name }) => { q('UPDATE classes SET name=?, level=?, code=? WHERE id=?').run(name, U.classLevel(name), U.classCode(name), id); return true; };
-  H['classes.remove'] = ({ id }) => {
-    const n = q('SELECT COUNT(*) c FROM students WHERE class_id=?').get(id).c;
-    if (n) throw new ApiError('Kelas masih mempunyai murid. Pindahkan atau padam murid dahulu.');
-    q('DELETE FROM classes WHERE id=?').run(id); return true;
+  /** Namakan semula kelas — kod kelas, tahun & no. matrik dikemas kini; nombor murid dan rekod kekal. */
+  H['classes.rename'] = ({ id, name }) => {
+    name = String(name || '').trim(); if (!name) throw new ApiError('Nama kelas diperlukan');
+    const cls = q('SELECT * FROM classes WHERE id=?').get(id); if (!cls) throw new ApiError('Kelas tidak dijumpai');
+    if (cls.name === name) return true;
+    if (q('SELECT 1 FROM classes WHERE name=? AND session_year=? AND id<>?').get(name, cls.session_year, id)) throw new ApiError(`Kelas "${name}" sudah wujud bagi sesi ${cls.session_year}`, 'duplikat');
+    tx(() => {
+      q('UPDATE classes SET name=?, level=?, code=? WHERE id=?').run(name, U.classLevel(name), U.classCode(name), id);
+      const c2 = q('SELECT * FROM classes WHERE id=?').get(id);
+      for (const r of q('SELECT id,no FROM students WHERE class_id=?').all(id)) q('UPDATE students SET matric=? WHERE id=?').run(matricFor(c2, r.no), r.id);
+    });
+    return true;
+  };
+  /** Ringkasan rekod kelas sebelum dipadam (mockup 2b). */
+  H['classes.impact'] = ({ id }) => {
+    const c = (sql) => q(sql).get(id).c;
+    return {
+      n: c('SELECT COUNT(*) c FROM students WHERE class_id=? AND active=1'),
+      removed: c('SELECT COUNT(*) c FROM students WHERE class_id=? AND active=0'),
+      stars: c('SELECT IFNULL(SUM(st.count),0) c FROM stars st JOIN students s ON s.id=st.student_id WHERE s.class_id=?'),
+      pbd: c('SELECT COUNT(*) c FROM pbd p JOIN students s ON s.id=p.student_id WHERE s.class_id=?'),
+      exams: c('SELECT COUNT(*) c FROM exam_results r JOIN students s ON s.id=r.student_id WHERE s.class_id=?'),
+      receipts: c('SELECT COUNT(DISTINCT r.student_id) c FROM receipts r JOIN students s ON s.id=r.student_id WHERE s.class_id=?'),
+    };
+  };
+  /**
+   * Padam kelas. mode 'move' = pindah semua murid aktif ke kelas `to` dahulu; mode 'all' = padam beserta murid.
+   * Sandaran automatik dibuat dahulu. Murid yang ada resit yuran tidak dipadam (dikeluarkan sahaja) — jika masih
+   * ada rekod yang merujuk kelas ini, kelas diarkibkan (disembunyikan) dan bukan dipadam.
+   */
+  H['classes.remove'] = ({ id, mode, to, confirm } = {}) => {
+    const cls = q('SELECT * FROM classes WHERE id=?').get(id); if (!cls) throw new ApiError('Kelas tidak dijumpai');
+    const im = H['classes.impact']({ id });
+    if ((im.n || im.removed) && !mode) throw new ApiError('Kelas masih mempunyai murid. Pilih untuk pindah murid atau padam beserta murid.');
+    if (mode === 'all' && String(confirm || '').trim().toLowerCase() !== cls.name.toLowerCase()) throw new ApiError('Taip nama kelas dengan tepat untuk sahkan');
+    if (mode === 'move' && !q('SELECT 1 FROM classes WHERE id=? AND id<>?').get(to, id)) throw new ApiError('Pilih kelas destinasi');
+    let backup = null;
+    if (im.n || im.removed) { try { backup = H['backup.create']({ label: `sebelum-padam-kelas-${U.classCode(cls.name) || cls.id}` }); } catch (e) { /* sandaran gagal tidak menghalang */ } }
+    let moved = 0, deleted = 0, kept = 0;
+    tx(() => {
+      if (mode === 'move') {
+        const ids = q('SELECT id FROM students WHERE class_id=? AND active=1').all(id).map((r) => r.id);
+        if (ids.length) {
+          const r = H['students.moveMany']({ ids, class_id: to });
+          if (r.skipped.length) throw new ApiError(`Nama sudah ada di ${r.class_name}: ${r.skipped.join(', ')}. Pindah atau namakan murid itu dahulu.`);
+          moved = r.moved;
+        }
+      }
+      if (mode === 'all' || mode === 'move') {
+        const rest = q('SELECT id FROM students WHERE class_id=?').all(id).map((r) => r.id);
+        if (rest.length) { const r = H['students.removeMany']({ ids: rest }); deleted = r.deleted; kept = r.deactivated; }
+      }
+      // tugas yang merujuk kelas ini: Guru Kelas ikut ke kelas destinasi (mod pindah); senarai kelas Guru Pemulihan dikemas kini
+      if (mode === 'move') q('UPDATE roles SET class_id=? WHERE class_id=?').run(to, id);
+      else q('UPDATE roles SET class_id=NULL WHERE class_id=?').run(id);
+      for (const r of q("SELECT id, class_ids FROM roles WHERE class_ids IS NOT NULL").all()) {
+        let L = []; try { L = JSON.parse(r.class_ids) || []; } catch (e) { continue; }
+        if (!L.map(Number).includes(Number(id))) continue;
+        L = L.map(Number).filter((x) => x !== Number(id)); if (mode === 'move' && !L.includes(Number(to))) L.push(Number(to));
+        q('UPDATE roles SET class_ids=? WHERE id=?').run(JSON.stringify(L), r.id);
+      }
+      const refs = q('SELECT (SELECT COUNT(*) FROM students WHERE class_id=?) + (SELECT COUNT(*) FROM receipts WHERE class_id=?) c').get(id, id).c;
+      if (refs) q('UPDATE classes SET archived=1 WHERE id=?').run(id);
+      else q('DELETE FROM classes WHERE id=?').run(id);
+    });
+    return { moved, deleted, kept, archived: kept > 0 || undefined, backup };
   };
 
   const studentRow = (s) => s && ({ ...s, initials: U.initials(s.name), short: U.shortName(s.name) });
@@ -318,7 +379,25 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
     q(`UPDATE students SET ${set.map((c) => `${c}=?`).join(',')} WHERE id=?`).run(...set.map((c) => f[c]), id);
     return true;
   };
-  H['students.remove'] = ({ id }) => { q('UPDATE students SET active=0 WHERE id=?').run(id); return true; };
+  /** Keluarkan murid daripada kelas (cth. berpindah sekolah) — rekod disimpan dan boleh dipulihkan. */
+  H['students.remove'] = ({ id }) => { q('UPDATE students SET active=0, removed_at=? WHERE id=?').run(now().toISOString(), id); return true; };
+  /** Senarai murid dikeluarkan bagi satu kelas, dengan ringkasan rekod (mockup 2b). */
+  H['students.removed'] = ({ class_id }) => q(`SELECT s.id, s.name, s.no, s.removed_at,
+      (SELECT IFNULL(SUM(count),0) FROM stars WHERE student_id=s.id) stars,
+      (SELECT COUNT(*) FROM pbd WHERE student_id=s.id) pbd,
+      (SELECT COUNT(*) FROM exam_results WHERE student_id=s.id) exams,
+      EXISTS(SELECT 1 FROM receipts WHERE student_id=s.id) receipts
+      FROM students s WHERE s.class_id=? AND s.active=0 ORDER BY s.removed_at DESC, s.no`).all(class_id).map((r) => ({ ...r, initials: U.initials(r.name), receipts: !!r.receipts }));
+  H['students.restore'] = ({ id }) => {
+    const s = q('SELECT * FROM students WHERE id=?').get(id); if (!s) throw new ApiError('Murid tidak dijumpai');
+    if (q('SELECT 1 FROM students WHERE class_id=? AND active=1 AND lower(name)=lower(?) AND id<>?').get(s.class_id, s.name, id)) throw new ApiError(`"${s.name}" sudah ada dalam kelas ini`);
+    q('UPDATE students SET active=1, removed_at=NULL WHERE id=?').run(id); return true;
+  };
+  /** Padam kekal satu murid yang dikeluarkan (nama tersalah masuk). Murid dengan resit yuran tidak boleh dipadam. */
+  H['students.purge'] = ({ id }) => {
+    if (q('SELECT 1 FROM receipts WHERE student_id=? LIMIT 1').get(id)) throw new ApiError('Murid ini ada resit yuran — rekod kewangan mesti disimpan, jadi ia hanya boleh dikeluarkan.');
+    const r = H['students.removeMany']({ ids: [id] }); return r.deleted === 1;
+  };
   // ---------- Tindakan pukal (cth. nama dimasukkan ke kelas yang salah) ----------
   const idList = (ids) => [...new Set((ids || []).map(Number).filter(Boolean))];
   /** Ringkasan rekod yang terlibat sebelum memadam/memindah. */
@@ -341,7 +420,7 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
     let deleted = 0, deactivated = 0;
     tx(() => {
       for (const id of L) {
-        if (q('SELECT 1 FROM receipts WHERE student_id=? LIMIT 1').get(id)) { q('UPDATE students SET active=0 WHERE id=?').run(id); deactivated++; continue; }
+        if (q('SELECT 1 FROM receipts WHERE student_id=? LIMIT 1').get(id)) { q('UPDATE students SET active=0, removed_at=IFNULL(removed_at,?) WHERE id=?').run(now().toISOString(), id); deactivated++; continue; }
         // keputusan OMR murid ini menjadi "perlu semak" supaya boleh dipadankan semula
         q('UPDATE exam_results SET student_id=NULL, needs_review=1 WHERE student_id=?').run(id);
         if (q('DELETE FROM students WHERE id=?').run(id).changes) deleted++;
@@ -361,7 +440,7 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
         if (r.class_id === Number(class_id)) continue;
         if (existing.has(r.name.toLowerCase())) { skipped.push(r.name); continue; }
         const no = nextNo(class_id);
-        q('UPDATE students SET class_id=?, no=?, matric=?, active=1 WHERE id=?').run(class_id, no, matricFor(cls, no), r.id);
+        q('UPDATE students SET class_id=?, no=?, matric=?, active=1, removed_at=NULL WHERE id=?').run(class_id, no, matricFor(cls, no), r.id);
         existing.add(r.name.toLowerCase()); moved++;
       }
     });

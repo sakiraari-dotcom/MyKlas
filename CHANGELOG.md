@@ -2,6 +2,17 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.3.0 · Urus Kelas & Murid: namakan semula/padam kelas, keluarkan & pulihkan murid (ikut mockup 2b)
+
+- Murid & Kelas: butang baharu **Urus kelas** — namakan semula kelas (kod kelas, tahun & No. Matrik dikemas kini; nombor murid dan rekod kekal) atau padam kelas.
+- Padam kelas: dua pilihan — (1) pindah semua murid ke kelas lain kemudian padam, atau (2) padam beserta murid dengan menaip nama kelas untuk sahkan. Ringkasan rekod terlibat (murid, bintang, TP PBD, keputusan peperiksaan) dipaparkan.
+- Sandaran automatik dibuat sebelum kelas yang ada murid dipadam.
+- Murid yang ada resit yuran tidak dipadam (dikeluarkan sahaja) supaya rekod kewangan disimpan; kelas yang masih dirujuk diarkibkan.
+- Butang **⋯** pada setiap murid: Kemas kini maklumat, Pindah ke kelas lain…, Keluarkan daripada kelas — dengan **Buat asal** pada notifikasi.
+- Butang **Murid dikeluarkan** (dengan bilangan): senarai murid dikeluarkan beserta tarikh & rekod; **Pulihkan** atau **Padam kekal** (nama tersalah masuk).
+- Idea baharu (tiada dalam mockup): tugas Guru Kelas dan senarai kelas Guru Pemulihan ikut ke kelas destinasi apabila kelas dipadam dengan pilihan pindah; nama kelas pendua ditolak semasa menamakan semula.
+- Pangkalan data: migrasi 11 (students.removed_at).
+
 ## 1.2.9 · Pemulihan: semua guru boleh tanda + tugas Guru Pemulihan (ikut mockup 2c)
 
 - Semua guru kini boleh menanda murid pemulihan (dahulu hanya Guru Kelas). Tanda ialah satu rekod yang sama bagi setiap murid.

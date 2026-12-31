@@ -587,3 +587,64 @@ test('Pemulihan: semua guru boleh menanda (tanpa Guru Kelas), tanda pukal, tugas
   await api.call('roles.update', { id: role.id, class_ids: [c4] });
   assert.deepStrictEqual((await api.call('remedial.list')).rows.map((x) => x.name), ['Darshan']);
 });
+
+test('Urus kelas & murid: namakan semula, keluarkan/pulihkan/padam kekal, padam kelas (pindah / beserta murid)', async () => {
+  const { api, db } = setup();
+  await api.call('license.startTrial');
+  const { id: c1 } = await api.call('classes.add', { name: '4 Bestari' });
+  const { id: c2 } = await api.call('classes.add', { name: '4 Dinamik' });
+  const a = await api.call('students.add', { class_id: c1, name: 'Aisyah' });
+  const b = await api.call('students.add', { class_id: c1, name: 'Badrul' });
+  const c = await api.call('students.add', { class_id: c1, name: 'Chandran' });
+  // namakan semula: kod & matrik dikemas kini, nombor kekal, nama pendua ditolak
+  await assert.rejects(api.call('classes.rename', { id: c1, name: '4 Dinamik' }), /sudah wujud/);
+  await api.call('classes.rename', { id: c1, name: '4 Cemerlang' });
+  let l = await api.call('students.list', { class_id: c1 });
+  assert.deepStrictEqual(l.map((s) => s.no), [1, 2, 3]);
+  assert.ok(l.every((s) => s.matric.includes('4C')), l.map((s) => s.matric).join());
+  // keluarkan → senarai dikeluarkan → pulihkan
+  await api.call('students.remove', { id: b.id });
+  let rem = await api.call('students.removed', { class_id: c1 });
+  assert.deepStrictEqual(rem.map((r) => r.name), ['Badrul']); assert.ok(rem[0].removed_at);
+  await api.call('students.restore', { id: b.id });
+  assert.strictEqual((await api.call('students.list', { class_id: c1 })).length, 3);
+  // padam kekal (nama tersalah masuk); murid ada resit tidak boleh dipadam kekal
+  await api.call('students.remove', { id: c.id });
+  assert.strictEqual(await api.call('students.purge', { id: c.id }), true);
+  assert.strictEqual((await api.call('students.removed', { class_id: c1 })).length, 0);
+  // padam kelas: pindah semua murid ke 4 Dinamik
+  await api.call('stars.give', { student_ids: [a.id], category: 'Disiplin', count: 2 });
+  const im = await api.call('classes.impact', { id: c1 });
+  assert.strictEqual(im.n, 2); assert.strictEqual(im.stars, 2);
+  await assert.rejects(api.call('classes.remove', { id: c1 }), /masih mempunyai murid/);
+  const r = await api.call('classes.remove', { id: c1, mode: 'move', to: c2 });
+  assert.strictEqual(r.moved, 2); assert.ok(r.backup && fs.existsSync(r.backup), 'sandaran automatik');
+  assert.ok(!(await api.call('classes.list')).some((x) => x.id === c1));
+  const l2 = await api.call('students.list', { class_id: c2 });
+  assert.deepStrictEqual(l2.map((s) => s.name), ['Aisyah', 'Badrul']);
+  assert.strictEqual((await api.call('students.get', { id: a.id })).starTotal, 2, 'bintang ikut murid');
+  // padam kelas beserta murid: perlu taip nama; murid ada resit dikeluarkan sahaja & kelas diarkibkan
+  db.prepare("INSERT INTO receipts(no,seq,class_id,student_id,total,method,date) VALUES('R1',1,?,?,10,'Tunai','2026-11-01')").run(c2, b.id);
+  await assert.rejects(api.call('classes.remove', { id: c2, mode: 'all', confirm: 'salah' }), /Taip nama kelas/);
+  const r2 = await api.call('classes.remove', { id: c2, mode: 'all', confirm: '4 dinamik' });
+  assert.strictEqual(r2.deleted, 1); assert.strictEqual(r2.kept, 1); assert.ok(r2.archived);
+  assert.strictEqual(db.prepare('SELECT COUNT(*) c FROM receipts').get().c, 1, 'rekod kewangan disimpan');
+  assert.ok(!(await api.call('classes.list')).some((x) => x.id === c2));
+  // kelas kosong dipadam terus
+  const { id: c3 } = await api.call('classes.add', { name: '5 Arif' });
+  await api.call('classes.remove', { id: c3 });
+  assert.strictEqual(db.prepare('SELECT COUNT(*) c FROM classes WHERE id=?').get(c3).c, 0);
+});
+
+test('Padam kelas (pindah): Guru Kelas & kelas Guru Pemulihan ikut ke kelas destinasi', async () => {
+  const { api, db } = setup();
+  await api.call('license.startTrial');
+  const { id: c1 } = await api.call('classes.add', { name: '2 Arif' });
+  const { id: c2 } = await api.call('classes.add', { name: '2 Bijak' });
+  await api.call('students.add', { class_id: c1, name: 'Ali' });
+  await api.call('roles.add', { cat: 'tugas', name: 'Guru Kelas', class_id: c1 });
+  await api.call('roles.add', { cat: 'tugas', name: 'Guru Pemulihan', post: 'BM', class_ids: [c1] });
+  await api.call('classes.remove', { id: c1, mode: 'move', to: c2 });
+  assert.strictEqual(db.prepare("SELECT class_id FROM roles WHERE name='Guru Kelas'").get().class_id, c2);
+  assert.deepStrictEqual(JSON.parse(db.prepare("SELECT class_ids FROM roles WHERE name='Guru Pemulihan'").get().class_ids), [c2]);
+});

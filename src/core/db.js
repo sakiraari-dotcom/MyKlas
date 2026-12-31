@@ -312,6 +312,8 @@ const MIGRATIONS = [
    );`,
   // 10 · Guru Pemulihan: kelas yang dijaga (senarai id kelas, JSON)
   `ALTER TABLE roles ADD COLUMN class_ids TEXT;`,
+  // 11 · Murid dikeluarkan: masa dikeluarkan (untuk senarai "Murid dikeluarkan" & Pulihkan)
+  `ALTER TABLE students ADD COLUMN removed_at TEXT;`,
 ];
 
 function open(file) {

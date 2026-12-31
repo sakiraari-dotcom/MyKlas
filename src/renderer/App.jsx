@@ -63,7 +63,7 @@ export default function App() {
 
   const ctx = useMemo(() => boot && ({
     ...boot, can: boot.license.can, refresh, cfg,
-    toast: (msg, kind) => setToast({ msg, kind }),
+    toast: (msg, kind, action) => setToast({ msg, kind, action, ms: action ? 6000 : undefined }),
     fail: (e) => setToast({ msg: e && e.message ? e.message : String(e), kind: 'err', ms: 5000 }),
     openUpgrade: (f) => setUpgrade(f || true), openSearch: () => setSearch(true), go,
     buy: () => sys('openExternal', { url: cfg.landingUrl || 'https://myklass.bijakbizzi.com' }),
@@ -102,7 +102,7 @@ export default function App() {
       {boot.license.mode === 'active' && boot.license.invalidSince && amaran !== false && (amaran === true || amaran === null) && <AmaranLesen onClose={() => setAmaran(false)} />}
       {!showRem && boot.onboarded && (L.mode === 'trial' || L.mode === 'active') && <MessagePopup />}
       <PrintPreviewHost onToast={(msg) => setToast({ msg })} />
-      {toast && <div className={`toast ${toast.kind === 'err' ? 'err' : ''}`} role="status">{toast.msg}</div>}
+      {toast && <div className={`toast ${toast.kind === 'err' ? 'err' : ''}`} role="status">{toast.msg}{toast.action && <button type="button" onClick={() => { const a = toast.action; setToast(null); a.onClick(); }} style={{ background: 'none', border: 0, color: 'var(--gold)', fontWeight: 700, fontSize: 13.5, cursor: 'pointer', padding: '0 0 0 6px', fontFamily: 'inherit' }}>{toast.action.label}</button>}</div>}
     </AppCtx.Provider>
   );
 }
