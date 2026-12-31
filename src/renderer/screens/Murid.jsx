@@ -11,6 +11,7 @@ export default function Murid({ query }) {
   const [filter, setFilter] = useState('');
   const [sel, setSel] = useState(() => new Set());
   const [bulk, setBulk] = useState(null); // 'padam' | 'pindah'
+  const [remF, setRemF] = useState('Semua'); // tapis pemulihan (mockup 2c)
   useEffect(() => { setSel(new Set()); }, [cid]);
   useEffect(() => { if (!cid && classes.data && classes.data[0]) setCid(classes.data[0].id); }, [classes.data, cid]);
   const list = useData(() => (cid ? api('students.list', { class_id: cid }) : Promise.resolve([])), [cid]);
@@ -33,7 +34,13 @@ export default function Murid({ query }) {
     if (!confirm('Susun semula nombor kelas ikut abjad? Ini hanya dibenarkan sebelum ada keputusan OMR.')) return;
     try { await api('students.renumber', { class_id: cid }); list.reload(); app.toast('Nombor disusun semula ikut abjad'); } catch (e) { app.fail(e); }
   };
-  const shown = (list.data || []).filter((s) => !filter || s.name.toLowerCase().includes(filter.toLowerCase()));
+  const remMatch = (s, f) => f === 'Semua' || (f === 'Pemulihan' ? !!s.remedial : s.remedial === f || s.remedial === 'Kedua-dua');
+  const remCount = (f) => (list.data || []).filter((s) => remMatch(s, f)).length;
+  const shown = (list.data || []).filter((s) => (!filter || s.name.toLowerCase().includes(filter.toLowerCase())) && remMatch(s, remF));
+  const tagMany = async (v) => {
+    try { const n = await api('students.setRemedialMany', { ids: [...sel], remedial: v }); app.toast(v ? `${n} murid ditanda pemulihan ${v}` : `Tanda pemulihan dibuang bagi ${n} murid`); setSel(new Set()); list.reload(); }
+    catch (e) { app.fail(e); }
+  };
   const allOn = shown.length > 0 && shown.every((s) => sel.has(s.id));
   const toggle = (id) => setSel((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const toggleAll = () => setSel((p) => { const n = new Set(p); if (allOn) shown.forEach((s) => n.delete(s.id)); else shown.forEach((s) => n.add(s.id)); return n; });
@@ -60,20 +67,29 @@ export default function Murid({ query }) {
               {sel.size > 0 && (
                 <div className="row between no-print" role="region" aria-label="Tindakan murid dipilih" style={{ padding: '10px 18px', background: 'var(--ink)', color: '#fff', gap: 10, flexWrap: 'wrap' }}>
                   <b style={{ fontSize: 14 }}>{sel.size} murid dipilih</b>
-                  <div className="row" style={{ gap: 8 }}>
+                  <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 13, color: '#CFCFCF' }}>Tanda pemulihan:</span>
+                    {['BM', 'Matematik', 'Kedua-dua'].map((k) => <Btn key={k} size="sm" kind="gold" onClick={() => tagMany(k)}>{k}</Btn>)}
+                    <Btn size="sm" kind="ghost" style={{ color: '#fff', border: '1px solid #5E5A52' }} onClick={() => tagMany(null)}>Buang tanda</Btn>
+                    <span aria-hidden="true" style={{ width: 1, height: 22, background: '#5E5A52' }} />
                     <Btn size="sm" kind="gold" onClick={() => setBulk('pindah')}>Pindah ke kelas lain…</Btn>
                     <Btn size="sm" kind="danger" icon="trash" onClick={() => setBulk('padam')}>Padam</Btn>
                     <Btn size="sm" kind="ghost" style={{ color: '#fff' }} onClick={() => setSel(new Set())}>Batal pilihan</Btn>
                   </div>
                 </div>
               )}
+              <div className="row no-print" role="group" aria-label="Tapis pemulihan" style={{ gap: 6, padding: '10px 18px', borderBottom: '1px solid var(--line-3)', alignItems: 'center' }}>
+                {['Semua', 'Pemulihan', 'BM', 'Matematik'].map((f) => <button key={f} type="button" className={`chip ${remF === f ? 'on' : ''}`} aria-pressed={remF === f} onClick={() => setRemF(f)}>{f} <span className="mono" style={{ opacity: 0.7 }}>{remCount(f)}</span></button>)}
+                <span style={{ marginLeft: 'auto', fontSize: 12.5, color: 'var(--mut)' }}>Tanda kotak untuk tanda pemulihan, pindah atau padam beberapa murid sekali gus</span>
+              </div>
               <table className="t">
-              <thead><tr><th style={{ width: 36 }}><input type="checkbox" aria-label="Pilih semua murid" checked={allOn} onChange={toggleAll} style={{ width: 17, height: 17, accentColor: 'var(--ink)' }} /></th><th>No.</th><th>Nama</th><th>No. Matrik</th><th>Penjaga</th><th>Telefon</th><th style={{ textAlign: 'right' }}>Bintang</th></tr></thead>
+              <thead><tr><th style={{ width: 36 }}><input type="checkbox" aria-label="Pilih semua murid" checked={allOn} onChange={toggleAll} style={{ width: 17, height: 17, accentColor: 'var(--ink)' }} /></th><th>No.</th><th>Nama</th><th>Pemulihan</th><th>No. Matrik</th><th>Penjaga</th><th>Telefon</th><th style={{ textAlign: 'right' }}>Bintang</th></tr></thead>
               <tbody>{shown.map((s) => (
                 <tr key={s.id} onClick={() => setOpen(s.id)} style={{ cursor: 'pointer', background: sel.has(s.id) ? 'var(--gold-tt)' : undefined }}>
                   <td onClick={(e) => { e.stopPropagation(); toggle(s.id); }}><input type="checkbox" aria-label={`Pilih ${s.name}`} checked={sel.has(s.id)} onChange={() => {}} style={{ width: 17, height: 17, accentColor: 'var(--ink)', pointerEvents: 'none' }} /></td>
                   <td className="mono" style={{ fontWeight: 600 }}>{String(s.no).padStart(2, '0')}</td>
-                  <td><span className="row" style={{ flexWrap: 'nowrap', gap: 10 }}><Avatar initials={s.initials} /><b style={{ fontWeight: 600 }}>{s.name}</b>{s.remedial && <span className="badge dark">PEMULIHAN</span>}</span></td>
+                  <td><span className="row" style={{ flexWrap: 'nowrap', gap: 10 }}><Avatar initials={s.initials} /><b style={{ fontWeight: 600 }}>{s.name}</b></span></td>
+                  <td>{s.remedial ? <span className="col" style={{ gap: 2 }}><span className="badge dark" style={{ alignSelf: 'flex-start' }}>PEMULIHAN · {s.remedial}</span>{s.remedial_note && <span style={{ fontSize: 12, color: 'var(--mut)' }}>{s.remedial_note}</span>}</span> : <span style={{ color: 'var(--mut-2)' }}>—</span>}</td>
                   <td className="mono">{s.matric}</td><td>{s.guardian_name || '—'}</td><td className="mono">{s.guardian_phone || '—'}</td>
                   <td className="mono" style={{ textAlign: 'right' }}>{s.stars}</td>
                 </tr>))}
@@ -221,7 +237,6 @@ function Profile({ id, onClose, onChanged }) {
           <div className="card stat"><span className="k">Peperiksaan</span><span className="v">{s.exams.length}</span></div>
           <div className="col" style={{ gap: 4, gridColumn: '1 / -1', fontSize: 13.5 }}>
             <span><b>Penjaga:</b> {s.guardian_name || '—'} · {s.guardian_phone || '—'}</span>
-            {s.remedial && <span><span className="badge dark">PEMULIHAN · {s.remedial}</span> {s.remedial_note}</span>}
             {s.notes && <span><b>Catatan:</b> {s.notes}</span>}
             {s.history.length > 1 && <span style={{ color: 'var(--mut)' }}>Sejarah kelas: {s.history.map((h) => `${h.session_year} ${h.class_name} (${h.no})`).join(' → ')}</span>}
           </div>
@@ -231,6 +246,7 @@ function Profile({ id, onClose, onChanged }) {
         <Card title="Bintang terkini" pad={false}>{s.starLog.slice(0, 8).map((x) => <div key={x.id} className="row between" style={{ padding: '8px 18px', borderTop: '1px solid var(--line-3)' }}><span>{x.category}</span><span style={{ color: 'var(--mut)', fontSize: 12 }}>{fmtDate(x.date)} · +{x.count}</span></div>)}{!s.starLog.length && <Empty title="Belum ada bintang" />}</Card>
         <Card title="Keputusan peperiksaan" pad={false}>{s.exams.map((x, i) => <div key={i} className="row between" style={{ padding: '8px 18px', borderTop: '1px solid var(--line-3)' }}><span>{x.name} <span className="badge mute">{x.kind}</span></span><span className="mono">{x.mark_type === 'tp' ? `TP ${x.score}` : x.percent != null ? `${x.percent}%` : x.score}</span></div>)}{!s.exams.length && <Empty title="Belum ada keputusan" />}</Card>
       </div>
+      <RemedialCard s={s} onSaved={() => { reload(); onChanged(); }} />
       <PbdProgress s={s} />
       {edit && <StudentForm student={s} onClose={() => setEdit(false)} onSaved={() => { reload(); onChanged(); }} />}
     </Modal>
@@ -258,5 +274,26 @@ function PbdProgress({ s }) {
         );
       })}
     </Card>
+  );
+}
+
+/** Pemulihan dalam profil murid — semua guru boleh menanda (mockup 2c). */
+function RemedialCard({ s, onSaved }) {
+  const app = useApp();
+  const [note, setNote] = useState(s.remedial_note || '');
+  useEffect(() => { setNote(s.remedial_note || ''); }, [s.id, s.remedial_note]);
+  const save = async (remedial, n) => { try { await api('students.setRemedial', { id: s.id, remedial, note: n }); onSaved(); } catch (e) { app.fail(e); } };
+  const on = !!s.remedial;
+  return (
+    <div style={{ border: `2px solid ${on ? 'var(--ink)' : 'var(--line)'}`, borderRadius: 12, padding: '14px 16px', background: on ? 'var(--gold-tt)' : 'var(--surface)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div className="row between" style={{ alignItems: 'center' }}>
+        <b style={{ fontSize: 15 }}>Pemulihan</b>
+        <button type="button" role="switch" aria-checked={on} aria-label={`Murid pemulihan: ${s.name}`} className={`switch ${on ? 'on' : ''}`} onClick={() => save(on ? null : 'BM')}><i /></button>
+      </div>
+      {on ? <>
+        <div className="row" style={{ gap: 6 }}>{['BM', 'Matematik', 'Kedua-dua'].map((k) => <button key={k} type="button" className={`chip ${s.remedial === k ? 'on' : ''}`} aria-pressed={s.remedial === k} onClick={() => save(k)}>{k}</button>)}</div>
+        <label className="f"><span>Catatan</span><input className="inp" value={note} maxLength={200} placeholder="cth. belum kuasai suku kata KV" onChange={(e) => setNote(e.target.value)} onBlur={() => { if (note !== (s.remedial_note || '')) save(s.remedial, note); }} /></label>
+      </> : <span style={{ fontSize: 13, color: 'var(--mut)' }}>Hidupkan jika murid ini mengikuti program pemulihan BM atau Matematik.</span>}
+    </div>
   );
 }

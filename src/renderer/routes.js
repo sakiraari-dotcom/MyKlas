@@ -21,6 +21,7 @@ export const ROUTES = [
   { path: '/naik-kelas', component: L(() => import('./screens/NaikKelas')) },
   { path: '/kelas-saya', component: L(() => import('./screens/KelasSaya')), feature: 'kelasSaya', lockedView: lockedView('kelasSaya', 'Kelas Saya (Guru Kelas)', 'Tandakan murid pemulihan, urus kutipan yuran kelas dan jana resit rasmi bernombor siri.') },
   { path: '/profil', component: L(() => import('./screens/Profil')) },
+  { path: '/pemulihan', component: L(() => import('./screens/Pemulihan')) },
   { path: '/tugas/:id', component: L(() => import('./screens/Tugas')), feature: 'tugasSaya', lockedView: lockedView('tugasSaya', 'Menu Tugas Saya', 'Halaman khas untuk persatuan, kelab, unit beruniform, sukan dan tugas khas anda — ahli, takwim, minit dan laporan.') },
   { path: '/minit', component: L(() => import('./screens/Minit')), feature: 'minit', lockedView: lockedView('minit', 'Jana Minit Mesyuarat', 'Minit format sekolah siap cetak dengan perkara berbangkit automatik dan tindakan yang masuk terus ke peringatan.') },
   { path: '/minit/:id', component: L(() => import('./screens/MinitEdit')), feature: 'minit', lockedView: lockedView('minit', 'Jana Minit Mesyuarat', 'Minit format sekolah siap cetak dengan perkara berbangkit automatik dan tindakan yang masuk terus ke peringatan.') },

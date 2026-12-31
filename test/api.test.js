@@ -548,3 +548,42 @@ test('Sasaran TP (Tahap 1): mod automatik ikut kelas, OTR/ETR dalam TP, status, 
   const exp = await api.call('targets.exportTp', { class_id: c2, subject_id: sub });
   assert.strictEqual(exp.murid[0].TOV, 'TP3'); assert.strictEqual(exp.headcount.length, 4);
 });
+
+test('Pemulihan: semua guru boleh menanda (tanpa Guru Kelas), tanda pukal, tugas Guru Pemulihan & senarai merentas kelas', async () => {
+  const { api } = setup();
+  await api.call('license.startTrial');
+  const { id: c1 } = await api.call('classes.add', { name: '1 Arif' });
+  const { id: c2 } = await api.call('classes.add', { name: '2 Arif' });
+  const { id: c4 } = await api.call('classes.add', { name: '4 Bestari' });
+  const { id: bm } = await api.call('subjects.add', { name: 'Bahasa Melayu', class_ids: [c1, c2, c4] });
+  const a = await api.call('students.add', { class_id: c1, name: 'Aqil' });
+  const b = await api.call('students.add', { class_id: c2, name: 'Batrisya' });
+  const c = await api.call('students.add', { class_id: c2, name: 'Chong' });
+  const d = await api.call('students.add', { class_id: c4, name: 'Darshan' });
+  // tiada tugas Guru Kelas — masih boleh menanda
+  await api.call('students.setRemedial', { id: a.id, remedial: 'BM', note: 'Huruf vokal' });
+  await assert.rejects(api.call('students.setRemedial', { id: a.id, remedial: 'Sains' }), /BM, Matematik/);
+  assert.strictEqual(await api.call('students.setRemedialMany', { ids: [b.id, c.id], remedial: 'Matematik' }), 2);
+  await api.call('students.setRemedial', { id: d.id, remedial: 'Kedua-dua' });
+  const l2 = await api.call('students.list', { class_id: c2 });
+  assert.deepStrictEqual(l2.map((s) => s.remedial), ['Matematik', 'Matematik']);
+  // buang tanda → catatan juga dibuang
+  await api.call('students.setRemedialMany', { ids: [c.id], remedial: null });
+  assert.strictEqual((await api.call('students.list', { class_id: c2 })).find((s) => s.id === c.id).remedial, null);
+  // tanpa tugas: senarai semua kelas
+  let r = await api.call('remedial.list');
+  assert.strictEqual(r.role, null); assert.strictEqual(r.count.all, 3);
+  // tugas Guru Pemulihan BM, kelas 1 & 2 Arif sahaja
+  await api.call('roles.add', { cat: 'tugas', name: 'Guru Pemulihan', post: 'BM', class_ids: [c1, c2] });
+  await api.call('pbd.set', { student_id: a.id, subject_id: bm, tp: 1, term: 'Semasa' });
+  await api.call('pbd.set', { student_id: a.id, subject_id: bm, tp: 2, term: 'Pertengahan Tahun' });
+  r = await api.call('remedial.list');
+  assert.strictEqual(r.role.post, 'BM'); assert.deepStrictEqual(r.classes.map((x) => x.name), ['1 Arif', '2 Arif']);
+  assert.deepStrictEqual(r.rows.map((x) => x.name), ['Aqil'], 'bidang BM sahaja; murid Matematik & kelas lain tidak termasuk');
+  assert.strictEqual(r.rows[0].tpBM, 2, 'TP terkini: Pertengahan Tahun mengatasi Semasa');
+  assert.strictEqual((await api.call('remedial.list', { class_id: c2 })).rows.length, 0);
+  // tukar kelas yang dijaga
+  const role = await api.call('remedial.role');
+  await api.call('roles.update', { id: role.id, class_ids: [c4] });
+  assert.deepStrictEqual((await api.call('remedial.list')).rows.map((x) => x.name), ['Darshan']);
+});

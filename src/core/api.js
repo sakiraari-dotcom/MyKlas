@@ -22,7 +22,7 @@ const DEFAULT_PERIODS = [
 ];
 const DEFAULT_STAR_CATS = ['Kehadiran Diri & Disiplin', 'Tugasan Lengkap', 'Membantu Rakan', 'Aktif di Kelas', 'Kebersihan'];
 const ROLE_CATALOG = {
-  tugas: { label: 'Tugas Khas', names: ['Guru Kelas', 'Ketua Panitia', 'Setiausaha Peperiksaan', 'Setiausaha Kokurikulum', 'Setiausaha PBD', 'Penyelaras Pusat Sumber', 'Guru Data Murid'], posts: [] },
+  tugas: { label: 'Tugas Khas', names: ['Guru Kelas', 'Guru Pemulihan', 'Ketua Panitia', 'Setiausaha Peperiksaan', 'Setiausaha Kokurikulum', 'Setiausaha PBD', 'Penyelaras Pusat Sumber', 'Guru Data Murid'], posts: [] },
   persatuan: { label: 'Persatuan', names: ['Persatuan Sains & Matematik', 'Persatuan Bahasa Melayu', 'Persatuan Bahasa Inggeris', 'Persatuan Sejarah', 'Persatuan Pendidikan Islam'], posts: ['Penasihat', 'Penolong Penasihat', 'Setiausaha', 'AJK'] },
   kelab: { label: 'Kelab', names: ['Kelab Robotik', 'Kelab Catur', 'Kelab Doktor Muda', 'Kelab Pencegahan Jenayah', 'Kelab Kebudayaan', 'Kelab Rukun Negara'], posts: ['Penasihat', 'Penolong Penasihat', 'Setiausaha', 'AJK'] },
   uniform: { label: 'Unit Beruniform', names: ['Pengakap', 'Puteri Islam', 'Tunas Kadet Remaja Sekolah', 'Kadet Bomba', 'Bulan Sabit Merah', 'Pandu Puteri', 'Kadet Polis'], posts: ['Guru Pemimpin', 'Penolong Guru Pemimpin', 'Penasihat', 'AJK'] },
@@ -91,17 +91,26 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
   };
   H['roles.catalog'] = () => ROLE_CATALOG;
   H['roles.list'] = () => q('SELECT r.*, c.name class_name FROM roles r LEFT JOIN classes c ON c.id=r.class_id WHERE r.session_year=? ORDER BY r.cat, r.id').all(sessionYear()).map((r) => ({ ...r, lead: LEAD_POSTS.includes(r.post) }));
-  H['roles.add'] = ({ cat, name, post, class_id }) => {
+  H['roles.add'] = ({ cat, name, post, class_id, class_ids }) => {
     if (!ROLE_CATALOG[cat]) throw new ApiError('Kategori tidak sah');
     name = String(name || '').trim(); if (!name) throw new ApiError('Nama tugasan diperlukan');
     if (name === 'Guru Kelas' && !class_id) throw new ApiError('Pilih kelas untuk Guru Kelas');
     const exists = q('SELECT id FROM roles WHERE cat=? AND name=? AND session_year=? AND IFNULL(class_id,0)=IFNULL(?,0)').get(cat, name, sessionYear(), class_id || null);
     if (exists) throw new ApiError('Tugasan ini sudah ada dalam senarai anda', 'duplikat');
     if (name === 'Guru Kelas' && q("SELECT id FROM roles WHERE name='Guru Kelas' AND session_year=?").get(sessionYear())) throw new ApiError('Anda sudah ditetapkan sebagai guru kelas bagi satu kelas', 'duplikat');
-    const info = q('INSERT INTO roles(cat,name,post,class_id,session_year) VALUES(?,?,?,?,?)').run(cat, name, post || null, class_id || null, sessionYear());
+    let ids = null;
+    if (name === 'Guru Pemulihan') {
+      if (!REM_KINDS.includes(post)) post = 'Kedua-dua';
+      ids = JSON.stringify((Array.isArray(class_ids) ? class_ids : []).map(Number).filter((x) => x > 0));
+    }
+    const info = q('INSERT INTO roles(cat,name,post,class_id,session_year,class_ids) VALUES(?,?,?,?,?,?)').run(cat, name, post || null, class_id || null, sessionYear(), ids);
     return { id: info.lastInsertRowid };
   };
-  H['roles.update'] = ({ id, post, class_id }) => { q('UPDATE roles SET post=COALESCE(?,post), class_id=COALESCE(?,class_id) WHERE id=?').run(post ?? null, class_id ?? null, id); return true; };
+  H['roles.update'] = ({ id, post, class_id, class_ids }) => {
+    q('UPDATE roles SET post=COALESCE(?,post), class_id=COALESCE(?,class_id) WHERE id=?').run(post ?? null, class_id ?? null, id);
+    if (Array.isArray(class_ids)) q('UPDATE roles SET class_ids=? WHERE id=?').run(JSON.stringify(class_ids.map(Number).filter((x) => x > 0)), id);
+    return true;
+  };
   H['roles.remove'] = ({ id }) => { q('DELETE FROM roles WHERE id=?').run(id); return true; };
   H['roles.detail'] = ({ id }) => {
     need('tugasSaya');
@@ -371,9 +380,41 @@ function createApi({ db, license, paths = {}, emit = () => {}, now = () => new D
     });
     return rows.length;
   };
+  // Pemulihan: semua guru boleh menanda (sistem peribadi guru — tidak terhad kepada Guru Kelas)
+  const REM_KINDS = ['BM', 'Matematik', 'Kedua-dua'];
+  const remOk = (v) => { if (v == null || v === '') return null; if (!REM_KINDS.includes(v)) throw new ApiError('Jenis pemulihan mesti BM, Matematik atau Kedua-dua'); return v; };
   H['students.setRemedial'] = ({ id, remedial, note }) => {
-    need('kelasSaya');
-    q('UPDATE students SET remedial=?, remedial_note=COALESCE(?,remedial_note) WHERE id=?').run(remedial || null, note ?? null, id); return true;
+    const v = remOk(remedial);
+    q('UPDATE students SET remedial=?, remedial_note=COALESCE(?,remedial_note) WHERE id=?').run(v, note == null ? null : String(note).slice(0, 200), id);
+    if (!v) q("UPDATE students SET remedial_note=NULL WHERE id=?").run(id);
+    return true;
+  };
+  H['students.setRemedialMany'] = ({ ids = [], remedial }) => {
+    const v = remOk(remedial);
+    tx(() => { for (const id of ids) q(`UPDATE students SET remedial=?${v ? '' : ', remedial_note=NULL'} WHERE id=?`).run(v, id); });
+    return ids.length;
+  };
+  /** Guru Pemulihan: murid pemulihan bagi kelas yang dijaga + TP BM / Matematik terkini daripada PBD. */
+  const pemRole = () => { const r = q("SELECT * FROM roles WHERE name='Guru Pemulihan' AND session_year=?").get(sessionYear()); if (!r) return null; let ids = []; try { ids = JSON.parse(r.class_ids || '[]'); } catch { /* kosong */ } return { ...r, ids }; };
+  H['remedial.role'] = () => pemRole();
+  H['remedial.list'] = ({ class_id } = {}) => {
+    const role = pemRole();
+    const all = q('SELECT id, name, level FROM classes WHERE session_year=? ORDER BY name').all(sessionYear());
+    const classes = role && role.ids.length ? all.filter((c) => role.ids.includes(c.id)) : all;
+    const ids = (class_id ? classes.filter((c) => c.id === Number(class_id)) : classes).map((c) => c.id);
+    const subjAll = q('SELECT id, name FROM subjects').all(); const subj = (re) => subjAll.filter((x) => re.test(x.name)).map((x) => x.id);
+    const bm = subj(/bahasa melayu|^bm$/i), mt = subj(/matematik|^mt$/i);
+    const lastTp = (sid, subs) => { if (!subs.length) return null; const r = q(`SELECT tp FROM pbd WHERE student_id=? AND subject_id IN (${subs.map(() => '?').join(',')}) ORDER BY CASE term WHEN 'Akhir Tahun' THEN 3 WHEN 'Pertengahan Tahun' THEN 2 ELSE 1 END DESC, updated_at DESC LIMIT 1`).get(sid, ...subs); return r ? r.tp : null; };
+    const rows = ids.length ? q(`SELECT s.id, s.no, s.name, s.remedial, s.remedial_note, s.class_id, c.name class_name FROM students s JOIN classes c ON c.id=s.class_id
+      WHERE s.active=1 AND s.remedial IS NOT NULL AND s.class_id IN (${ids.map(() => '?').join(',')}) ORDER BY c.name, s.no`).all(...ids) : [];
+    const out = rows.map((s) => ({ ...s, tpBM: lastTp(s.id, bm), tpMT: lastTp(s.id, mt) }));
+    const kind = role ? role.post : null;
+    const scoped = kind === 'BM' ? out.filter((s) => s.remedial !== 'Matematik') : kind === 'Matematik' ? out.filter((s) => s.remedial !== 'BM') : out;
+    return {
+      role, classes, rows: scoped,
+      count: { all: scoped.length, bm: scoped.filter((s) => s.remedial !== 'Matematik').length, mt: scoped.filter((s) => s.remedial !== 'BM').length,
+        tp1: scoped.filter((s) => (s.remedial !== 'Matematik' && s.tpBM === 1) || (s.remedial !== 'BM' && s.tpMT === 1)).length },
+    };
   };
   H['students.setPhoto'] = ({ id, dataUrl }) => {
     const m = /^data:image\/(png|jpeg|jpg);base64,(.+)$/.exec(dataUrl || '');

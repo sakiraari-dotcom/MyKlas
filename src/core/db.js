@@ -310,6 +310,8 @@ const MIGRATIONS = [
      mode TEXT CHECK (mode IN ('tp','pct')), rise_tp INTEGER NOT NULL DEFAULT 1, min3 INTEGER NOT NULL DEFAULT 1,
      PRIMARY KEY (class_id, subject_id)
    );`,
+  // 10 · Guru Pemulihan: kelas yang dijaga (senarai id kelas, JSON)
+  `ALTER TABLE roles ADD COLUMN class_ids TEXT;`,
 ];
 
 function open(file) {

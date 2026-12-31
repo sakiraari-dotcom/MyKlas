@@ -2,6 +2,16 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.2.9 · Pemulihan: semua guru boleh tanda + tugas Guru Pemulihan (ikut mockup 2c)
+
+- Semua guru kini boleh menanda murid pemulihan (dahulu hanya Guru Kelas). Tanda ialah satu rekod yang sama bagi setiap murid.
+- Murid & Kelas: cip tapis Semua / Pemulihan / BM / Matematik (dengan bilangan), lajur Pemulihan, dan bar tindakan pukal "Tanda pemulihan: BM / Matematik / Kedua-dua / Buang tanda".
+- Profil murid: kad Pemulihan (suis, pilihan bidang, catatan disimpan automatik).
+- Profil & Tugasan: tugas baharu "Guru Pemulihan" dengan pilihan bidang (BM / Matematik / Kedua-dua) dan kelas yang dijaga.
+- Menu baharu "Pemulihan · <bidang>" › Murid Pemulihan: kad statistik, tapis kelas, senarai murid, Eksport Excel dan Cetak.
+- Idea baharu (tiada dalam mockup): lajur TP BM / Matematik terkini daripada PBD dan kad "Masih TP1".
+- Pangkalan data: migrasi 10 (roles.class_ids).
+
 ## 1.2.8 · Pratonton Cetak MyKlas (ikut mockup 24)
 - **Semua butang Cetak kini membuka tetingkap Pratonton Cetak MyKlas,** menggantikan dialog Windows 11 yang menulis *"This app doesn't support print preview"*. Ini termasuk resit, OPR, kad, PBD, minit, headcount dan lain-lain.
 - **Pratonton halaman sebenar:**

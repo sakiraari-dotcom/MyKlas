@@ -40,13 +40,13 @@ export default function Profil() {
           </div>
         </Card>
         <div className="col" style={{ gap: 16 }}>
-          <div className="note">Setiap tugasan menambah menu di bawah <b>TUGAS SAYA</b>. Pilih <b>Guru Kelas</b> untuk membuka menu <b>KELAS SAYA</b> (pemulihan, kutipan yuran, resit).</div>
+          <div className="note">Setiap tugasan menambah menu di bawah <b>TUGAS SAYA</b>. Pilih <b>Guru Kelas</b> untuk membuka menu <b>KELAS SAYA</b> (kutipan yuran, resit), atau <b>Guru Pemulihan</b> untuk menu <b>PEMULIHAN</b>. Semua guru boleh menanda murid pemulihan di Murid &amp; Kelas.</div>
           {groups.map((g) => (
             <Card key={g.k} title={`${g.label} · ${g.items.length}`} pad={false} actions={<Btn size="sm" icon="plus" onClick={() => setAdd(g.k)}>Tambah</Btn>}>
               {g.items.length ? g.items.map((r) => (
                 <div key={r.id} className="row" style={{ padding: '10px 18px', borderTop: '1px solid var(--line-3)', flexWrap: 'nowrap' }}>
-                  <div className="col" style={{ flex: 1, gap: 1 }}><b>{r.name}{r.class_name ? ` · ${r.class_name}` : ''}</b>{r.post && <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>{r.post}{r.lead ? ' · pemimpin' : ''}</span>}</div>
-                  {r.name !== 'Guru Kelas' && <a className="btn sm ghost" href={`#/tugas/${r.id}`}>Buka</a>}
+                  <div className="col" style={{ flex: 1, gap: 1 }}><b>{r.name}{r.class_name ? ` · ${r.class_name}` : ''}</b>{r.post && <span style={{ fontSize: 12.5, color: 'var(--mut)' }}>{r.name === 'Guru Pemulihan' ? `Bidang ${r.post}` : r.post}{r.lead ? ' · pemimpin' : ''}{r.name === 'Guru Pemulihan' ? ` · ${pemClasses(r, classes.data)}` : ''}</span>}</div>
+                  {r.name === 'Guru Pemulihan' ? <a className="btn sm ghost" href="#/pemulihan">Buka</a> : r.name !== 'Guru Kelas' && <a className="btn sm ghost" href={`#/tugas/${r.id}`}>Buka</a>}
                   <Btn size="sm" kind="ghost" onClick={() => remove(r)} aria-label={`Buang ${r.name}`}>×</Btn>
                 </div>)) : <div style={{ padding: '10px 18px', color: 'var(--mut)', fontSize: 13, borderTop: '1px solid var(--line-3)' }}>Tiada.</div>}
             </Card>
@@ -58,6 +58,8 @@ export default function Profil() {
   );
 }
 
+const pemClasses = (r, all) => { let ids = []; try { ids = JSON.parse(r.class_ids || '[]'); } catch { /* kosong */ } const n = (all || []).filter((c) => ids.includes(c.id)).map((c) => c.name); return n.length ? n.join(', ') : 'semua kelas'; };
+
 function AddRole({ k, c, classes, onClose, onDone }) {
   const app = useApp();
   const [name, setName] = useState(c.names[0]);
@@ -65,12 +67,21 @@ function AddRole({ k, c, classes, onClose, onDone }) {
   const [post, setPost] = useState(c.posts[0] || '');
   const [cid, setCid] = useState(classes[0] && classes[0].id);
   const nm = name === '__lain' ? custom : name;
-  const go = async () => { try { await api('roles.add', { cat: k, name: nm, post: post || null, class_id: nm === 'Guru Kelas' ? Number(cid) : null }); onDone(); } catch (e) { app.fail(e); } };
+  const [bidang, setBidang] = useState('Kedua-dua');
+  const [pemIds, setPemIds] = useState(() => classes.filter((x) => (x.level ?? parseInt(x.name, 10)) <= 3).map((x) => x.id));
+  const isPem = nm === 'Guru Pemulihan';
+  const go = async () => { try { await api('roles.add', { cat: k, name: nm, post: isPem ? bidang : post || null, class_id: nm === 'Guru Kelas' ? Number(cid) : null, class_ids: isPem ? pemIds : undefined }); onDone(); } catch (e) { app.fail(e); } };
   return (
     <Modal title={`Tambah · ${c.label}`} onClose={onClose} footer={<Btn kind="primary" onClick={go} disabled={!nm}>Tambah</Btn>}>
       <Field label="Nama"><select className="inp" value={name} onChange={(e) => setName(e.target.value)}>{c.names.map((n) => <option key={n}>{n}</option>)}<option value="__lain">Lain-lain…</option></select></Field>
       {name === '__lain' && <Field label="Nama lain"><input className="inp" value={custom} onChange={(e) => setCustom(e.target.value)} autoFocus /></Field>}
       {nm === 'Guru Kelas' && (classes.length ? <Field label="Kelas"><select className="inp" value={cid} onChange={(e) => setCid(e.target.value)}>{classes.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field> : <Empty title="Tambah kelas dahulu di menu Murid" />)}
+      {isPem && <div className="col" style={{ gap: 12, padding: '12px 14px', borderRadius: 10, background: '#FBF6E9', border: '1px solid #EADFBF' }}>
+        <div className="col" style={{ gap: 6 }}><span className="lbl">Bidang pemulihan</span><div className="row" style={{ gap: 6 }}>{['BM', 'Matematik', 'Kedua-dua'].map((b) => <button key={b} type="button" className={`chip ${bidang === b ? 'on' : ''}`} aria-pressed={bidang === b} onClick={() => setBidang(b)}>{b}</button>)}</div></div>
+        <div className="col" style={{ gap: 6 }}><span className="lbl">Kelas yang dijaga</span>
+          {classes.length ? <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>{classes.map((x) => <label key={x.id} className="check" style={{ margin: 0 }}><input type="checkbox" checked={pemIds.includes(x.id)} onChange={(e) => setPemIds((p) => (e.target.checked ? [...p, x.id] : p.filter((y) => y !== x.id)))} />{x.name}</label>)}</div> : <Empty title="Tambah kelas dahulu di menu Murid" />}
+          <span style={{ fontSize: 12, color: 'var(--mut)' }}>Biasanya Tahun 1–3. Tiada kelas dipilih = semua kelas.</span></div>
+      </div>}
       {c.posts.length > 0 && <Field label="Jawatan"><select className="inp" value={post} onChange={(e) => setPost(e.target.value)}>{c.posts.map((x) => <option key={x}>{x}</option>)}</select></Field>}
     </Modal>
   );

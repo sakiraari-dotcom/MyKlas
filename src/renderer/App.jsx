@@ -134,7 +134,8 @@ function NavItem({ to, icon, label, path, feature, badge, sub }) {
 function Sidebar({ path }) {
   const app = React.useContext(AppCtx);
   const { roles, myClass, license: L, can, lang, refresh } = app;
-  const duties = roles.filter((r) => r.name !== 'Guru Kelas');
+  const duties = roles.filter((r) => r.name !== 'Guru Kelas' && r.name !== 'Guru Pemulihan');
+  const pemulihan = roles.find((r) => r.name === 'Guru Pemulihan');
   const setLangTo = async (l) => { await api('settings.set', { key: 'lang', value: l }); refresh(); };
   return (
     <nav className="side no-print" aria-label="Menu utama">
@@ -159,6 +160,10 @@ function Sidebar({ path }) {
         <NavItem to="/kelas-saya?tab=resit" icon="doc" label={t('Resit Yuran')} path={path} feature="kelasSaya" />
         <NavItem to="/kelas-saya?tab=bantuan" icon="star" label={t('Penerima Bantuan')} path={path} feature="kelasSaya" />
         <NavItem to="/kelas-saya?tab=pajsk" icon="medal" label={t('PAJSK')} path={path} feature="kelasSaya" />
+      </>}
+      {pemulihan && <>
+        <span className="navsec gold">{t('Pemulihan')} · {pemulihan.post || 'Kedua-dua'}</span>
+        <NavItem to="/pemulihan" icon="users" label={t('Murid Pemulihan')} path={path} />
       </>}
       {(duties.length > 0 || !can.tugasSaya) && <span className="navsec gold">{t('Tugas Saya')} · {duties.length}</span>}
       {duties.map((r) => <NavItem key={r.id} to={`/tugas/${r.id}`} icon={r.cat === 'tugas' ? 'clip' : 'group'} label={r.name} sub={r.post || ''} path={path} feature="tugasSaya" />)}
