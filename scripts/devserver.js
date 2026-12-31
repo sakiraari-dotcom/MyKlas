@@ -27,7 +27,9 @@ const emit = (type, payload) => { for (const l of listeners) l(type, payload); }
 const api = createApi({ db, license, paths: { dataDir , version: require('../package.json').version }, emit, now: () => new Date(now()) });
 const scan = new ScanServer({ api, port: 18800, onEvent: emit });
 
+let lastPrint = null; // ujian: tetapan cetakan terakhir
 const SYS = {
+  'print.last': () => lastPrint,
   config: () => ({ landingUrl: 'https://myklass.bijakbizzi.com', supportEmail: 'sakira.ari@gmail.com', driveConfigured: false, serviceConfigured: false, platform: 'web' }),
   'scan.open': ({ exam_id, address }) => scan.openSession(exam_id, address || '127.0.0.1'),
   'scan.close': ({ token }) => { scan.closeSession(token); return true; },
@@ -35,6 +37,21 @@ const SYS = {
   'surat.open': ({ address }) => scan.openLetterSession(address || '127.0.0.1'),
   'surat.close': ({ token }) => { scan.closeSession(token); return true; },
   'letters.open': () => true,
+  // Pratonton Cetak (mod pelayar): PDF contoh & pencetak tiruan untuk ujian antara muka
+  'print.prepare': ({ css = true, landscape = false } = {}) => {
+    const LT = require('../src/core/letters');
+    const jpeg = require('jpeg-js');
+    const [w, h] = !css && landscape ? [1123, 794] : [794, 1123];
+    const mk = (seed) => { const px = Buffer.alloc(w * h * 4, 255); // garisan teks palsu
+      for (let y = 60; y < h - 60; y += 28) for (let x = 60; x < w - 60 - ((y * seed) % 200); x++) for (let t = 0; t < 6; t++) { const i = ((y + t) * w + x) * 4; px[i] = px[i + 1] = px[i + 2] = y < 120 ? 20 : 170; }
+      return jpeg.encode({ width: w, height: h, data: px }, 60).data; };
+    return { base64: LT.imagesToPdf([mk(3), mk(7)]).toString('base64'), printers: [
+      { name: 'Canon G3010', label: 'Canon G3010 (Bilik Guru)', isDefault: true, virtual: false, status: 0 },
+      { name: 'OneNote (Desktop)', label: 'OneNote (Desktop) - Protected', isDefault: false, virtual: true, status: 0 },
+      { name: 'Microsoft Print to PDF', label: 'Microsoft Print to PDF', isDefault: false, virtual: true, status: 0 }] };
+  },
+  'print.send': (o) => { lastPrint = o; return { ok: true }; },
+  printDialog: () => ({ ok: true }),
   parseStudents: ({ base64, name }) => parseStudents(Buffer.from(base64, 'base64'), name),
   exportXlsxData: async ({ sheets }) => (await exportXlsx(sheets)).toString('base64'),
   'drive.status': () => ({ configured: false, connected: false }),

@@ -206,6 +206,26 @@ const SYS = {
   },
   // margin 0: susun atur cetakan (cth. borang OMR) sudah mempunyai jarak sendiri dari tepi kertas
   print: () => new Promise((resolve) => win.webContents.print({ printBackground: true, margins: { marginType: 'none' } }, (ok, reason) => resolve({ ok, reason }))),
+  printDialog: () => SYS.print(), // dialog cetak Windows (pilihan sandaran dalam Pratonton Cetak)
+  // ---- Pratonton Cetak MyKlas: PDF halaman sebenar untuk pratonton + cetak terus ke pencetak dipilih ----
+  'print.prepare': async ({ css = true, landscape = false, pageSize = 'A4' } = {}) => {
+    const opt = { printBackground: true, pageSize, margins: { marginType: 'none' } };
+    if (css) opt.preferCSSPageSize = true; else opt.landscape = !!landscape;
+    const data = await win.webContents.printToPDF(opt);
+    let printers = [];
+    try { printers = await win.webContents.getPrintersAsync(); } catch { /* tiada pencetak */ }
+    return {
+      base64: data.toString('base64'),
+      printers: printers.map((p) => ({ name: p.name, label: p.displayName || p.name, isDefault: !!p.isDefault, virtual: /onenote|pdf|xps|fax|send to|document writer/i.test(`${p.name} ${p.displayName || ''}`), status: p.status || 0 })),
+    };
+  },
+  'print.send': ({ deviceName, copies = 1, css = true, landscape = false, pageSize = 'A4', pageRanges, color = true }) => new Promise((resolve) => {
+    const o = { silent: !!deviceName, printBackground: true, margins: { marginType: 'none' }, pageSize, color: !!color, copies: Math.max(1, Math.min(99, Number(copies) || 1)) };
+    if (deviceName) o.deviceName = deviceName;
+    if (!css) o.landscape = !!landscape;
+    if (Array.isArray(pageRanges) && pageRanges.length) o.pageRanges = pageRanges;
+    win.webContents.print(o, (ok, reason) => resolve({ ok, reason }));
+  }),
   pdf: async ({ defaultPath = 'MyKlas.pdf', pageSize = 'A4', landscape = false, drive: folder }) => {
     const data = await win.webContents.printToPDF({ pageSize, landscape, printBackground: true, margins: { marginType: 'none' }, preferCSSPageSize: true });
     const f = await SYS.saveFile({ defaultPath, filters: [{ name: 'PDF', extensions: ['pdf'] }], base64: data.toString('base64') });

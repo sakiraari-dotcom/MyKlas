@@ -2,6 +2,27 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.2.8 · Pratonton Cetak MyKlas (ikut mockup 24)
+- **Semua butang Cetak kini membuka tetingkap Pratonton Cetak MyKlas,** menggantikan dialog Windows 11 yang menulis *"This app doesn't support print preview"*. Ini termasuk resit, OPR, kad, PBD, minit, headcount dan lain-lain.
+- **Pratonton halaman sebenar:**
+  - setiap halaman dilukis daripada PDF yang dijana, dengan zum − / +;
+  - halaman yang tidak dipilih dipaparkan pudar, bertanda "tidak dicetak";
+  - mod hitam-putih juga kelihatan dalam pratonton.
+- **Pencetak:**
+  - pencetak lalai dipilih dahulu;
+  - **OneNote, Microsoft Print to PDF, XPS dan Fax** dikumpulkan sebagai **"Bukan pencetak"**, dengan amaran.
+- **Tetapan cetak:**
+  - **Salinan** 1–99;
+  - **Orientasi** Potret / Landskap, dengan nota "disyorkan untuk dokumen ini";
+  - **Halaman**: semua, atau julat seperti `1-2, 4` (disemak);
+  - **Hitam-putih**.
+- **Cetak terus** ke pencetak dipilih tanpa dialog kedua, dengan mesej "Dihantar ke … — n helai".
+- **Butang lain:** **Simpan PDF**, **Batal** (atau Esc), dan pautan "Guna dialog cetak Windows" sebagai sandaran.
+- **Pilihan diingat:** pencetak, hitam-putih dan orientasi diingat bagi setiap jenis dokumen.
+- **Teknikal:**
+  - pdf.js digunakan dalam benang utama (tanpa Worker), selamat untuk aplikasi yang dimuat dari fail;
+  - `print.prepare` (printToPDF + senarai pencetak) dan `print.send` (cetak senyap dengan deviceName, copies, pageRanges, color, landscape).
+
 ## 1.2.7 · Analisis Sasaran: mod TP 1–6 untuk Tahap 1 (ikut mockup 16b)
 - **Ukuran sasaran dipilih automatik ikut kelas:**
   - kelas Tahun 1–3 menggunakan **TP 1–6**, dan Tahun 4–6 kekal **peratus & gred A–E**;

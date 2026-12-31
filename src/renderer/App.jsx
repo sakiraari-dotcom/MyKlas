@@ -1,4 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import PrintPreviewHost from './PrintPreview';
 import { api, sys, onEvent } from './bridge';
 import { AppCtx, Icon, Btn, Modal, Loading } from './ui';
 import { t, setLang } from './i18n';
@@ -100,6 +101,7 @@ export default function App() {
       {showRem && <RemindersPopup onClose={() => setShowRem(false)} />}
       {boot.license.mode === 'active' && boot.license.invalidSince && amaran !== false && (amaran === true || amaran === null) && <AmaranLesen onClose={() => setAmaran(false)} />}
       {!showRem && boot.onboarded && (L.mode === 'trial' || L.mode === 'active') && <MessagePopup />}
+      <PrintPreviewHost onToast={(msg) => setToast({ msg })} />
       {toast && <div className={`toast ${toast.kind === 'err' ? 'err' : ''}`} role="status">{toast.msg}</div>}
     </AppCtx.Provider>
   );

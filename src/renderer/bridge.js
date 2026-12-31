@@ -42,6 +42,8 @@ const WEB = {
 };
 
 export async function sys(name, args) {
+  // Semua butang Cetak membuka Pratonton Cetak MyKlas (dialog Windows tidak memaparkan pratonton)
+  if (name === 'print' && typeof window !== 'undefined' && window.__mkPrintPreview) return window.__mkPrintPreview(args || {});
   if (E) { const r = await E.sys(name, args); if (!r.ok) throw new ApiError(r.error); return r.data; }
   if (WEB[name]) return WEB[name](args || {});
   const r = await rpc('sys', name, args);
