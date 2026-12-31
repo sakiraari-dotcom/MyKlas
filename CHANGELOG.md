@@ -2,6 +2,14 @@
 
 © 2026 MyKlas · Ts Abd Rahman
 
+## 1.3.1 · Laman jualan: kemas kini ciri v1.2.8–v1.3.0
+
+- Kad ciri baharu bertanda BAHARU: Murid pemulihan, Urus kelas & murid, Pratonton cetak.
+- Analisis Sasaran kini menyebut mod TP untuk Tahap 1; kad Kelas Saya dikemas kini (yuran, resit, penerima bantuan, PAJSK).
+- Senarai pakej Basic/Advance dan jadual "Bandingkan pakej" dikemas kini (pemulihan kini untuk semua guru, urus kelas, pratonton cetak, surat JPN/PPD).
+- Soalan lazim baharu: tanda pemulihan bagi bukan guru kelas, cara mendapatkan versi terbaharu.
+- Fail berubah: web/index.php, web/assets/style.css. Tiada perubahan pada aplikasi Windows.
+
 ## 1.3.0 · Urus Kelas & Murid: namakan semula/padam kelas, keluarkan & pulihkan murid (ikut mockup 2b)
 
 - Murid & Kelas: butang baharu **Urus kelas** — namakan semula kelas (kod kelas, tahun & No. Matrik dikemas kini; nombor murid dan rekod kekal) atau padam kelas.

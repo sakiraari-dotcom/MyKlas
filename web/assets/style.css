@@ -84,6 +84,7 @@ section.alt { background: #fff; border-top: 1px solid var(--line); border-bottom
 .feat .ic { width: 42px; height: 42px; border-radius: 10px; background: var(--gold-t); display: grid; place-items: center; margin-bottom: 14px; color: var(--gold-d); }
 .feat p { margin: 0; color: var(--mut); font-size: 15px; }
 .tag { display: inline-block; font: 600 11px/1 'IBM Plex Mono', monospace; letter-spacing: .06em; padding: 5px 8px; border-radius: 6px; background: var(--ink); color: var(--gold); vertical-align: middle; margin-left: 6px; }
+.tag.new { background: var(--gold-t); color: var(--gold-d); }
 
 /* Muat turun */
 .dl { display: grid; grid-template-columns: 1.2fr 1fr; gap: 24px; align-items: stretch; }

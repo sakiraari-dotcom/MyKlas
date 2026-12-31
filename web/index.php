@@ -19,15 +19,18 @@ $icons = [
   'minit' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
   'send'  => '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
   'lock'  => '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  'remed' => '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+  'kelas' => '<path d="M3 7h18M3 12h18M3 17h10"/><circle cx="18" cy="17" r="3"/>',
+  'print' => '<path d="M6 9V3h12v6M6 18H4v-7h16v7h-2"/><rect x="8" y="14" width="8" height="7"/>',
   'down'  => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
 ];
 function ic(string $k): string { global $icons; return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $icons[$k] . '</svg>'; }
 $advList = [
   'Imbas OMR tanpa had + analisis item',
-  'Analisis Sasaran TOV · OTR · ETR & headcount',
-  'Kelas Saya: tanda murid pemulihan',
+  'Analisis Sasaran TOV · OTR · ETR (% atau TP) & headcount',
+  'Kelas Saya: penerima bantuan & PAJSK',
   'Kutipan yuran kelas & resit rasmi bernombor siri',
-  'Tugas Saya: persatuan, kelab, uniform, sukan',
+  'Tugas Saya: persatuan, kelab, uniform, sukan + simpan surat JPN / PPD',
   'Jana Minit Mesyuarat format sekolah',
   'Jana OPR (One Page Report) siap cetak',
   'Peringatan & notifikasi Windows',
@@ -38,6 +41,8 @@ $advList = [
 ];
 $basicList = [
   'Murid & kelas, import Excel/CSV',
+  'Urus kelas: namakan semula, pindah & pulihkan murid',
+  'Murid pemulihan & menu Guru Pemulihan',
   'Carian pantas murid (Ctrl K)',
   'Jadual peribadi & acara',
   'Anugerah Bintang',
@@ -46,13 +51,13 @@ $basicList = [
   'Kad matrik',
   'Laporan ibu bapa (WhatsApp / slip)',
   'Naik kelas & arkib sesi',
-  'Sandaran ke USB · dwibahasa BM/EN',
+  'Pratonton cetak · sandaran ke USB · dwibahasa BM/EN',
 ];
 $cmp = [
-  'Pengajaran' => [['Murid & kelas, import Excel', 1, 1], ['Jadual peribadi & acara', 1, 1], ['Anugerah Bintang', 1, 1], ['PBD TP1–TP6', 1, 1], ['Laporan ibu bapa (WhatsApp / slip)', 1, 1], ['Naik kelas & arkib sesi', 1, 1]],
-  'Peperiksaan' => [['Imbas OMR dengan telefon', '3 / bulan', 'Tanpa had'], ['Analisis item (soalan paling banyak salah)', 0, 1], ['Analisis Sasaran TOV · OTR · ETR', 0, 1]],
-  'Guru kelas & tugasan' => [['Tanda murid pemulihan', 0, 1], ['Kutipan yuran & resit rasmi', 0, 1], ['Menu Tugas Saya', 0, 1], ['Jana Minit Mesyuarat', 0, 1], ['Jana OPR', 0, 1]],
-  'Cetakan & lain-lain' => [['Kad matrik', 1, 1], ['Kad bergambar, tag meja, penanda buku', 0, 1], ['Peringatan & notifikasi Windows', 0, 1], ['Sandaran Google Drive', 0, 1], ['Tema tambahan', 0, 1]],
+  'Pengajaran' => [['Murid & kelas, import Excel', 1, 1], ['Urus kelas: namakan semula, padam, keluarkan & pulihkan murid', 1, 1], ['Murid pemulihan (semua guru) & menu Guru Pemulihan', 1, 1], ['Jadual peribadi & acara', 1, 1], ['Anugerah Bintang', 1, 1], ['PBD TP1–TP6', 1, 1], ['Laporan ibu bapa (WhatsApp / slip)', 1, 1], ['Naik kelas & arkib sesi', 1, 1]],
+  'Peperiksaan' => [['Imbas OMR dengan telefon', '3 / bulan', 'Tanpa had'], ['Analisis item (soalan paling banyak salah)', 0, 1], ['Analisis Sasaran TOV · OTR · ETR (% atau TP Tahap 1)', 0, 1]],
+  'Guru kelas & tugasan' => [['Kutipan yuran & resit rasmi', 0, 1], ['Penerima bantuan & PAJSK kelas', 0, 1], ['Menu Tugas Saya', 0, 1], ['Simpan surat JPN / PPD dalam Tugas Saya', 0, 1], ['Jana Minit Mesyuarat', 0, 1], ['Jana OPR', 0, 1]],
+  'Cetakan & lain-lain' => [['Pratonton cetak MyKlas (pilih pencetak, salinan, halaman)', 1, 1], ['Kad matrik', 1, 1], ['Kad bergambar, tag meja, penanda buku', 0, 1], ['Peringatan & notifikasi Windows', 0, 1], ['Sandaran Google Drive', 0, 1], ['Tema tambahan', 0, 1]],
 ];
 $shots = [
   ['papan', 'Papan Pemuka', 'Waktu mengajar seterusnya, acara akan datang dan bintang terbanyak — sekali pandang.'],
@@ -97,7 +102,7 @@ $shots = [
     <div>
       <div class="eyebrow">Untuk guru sekolah Malaysia · Windows 10 / 11</div>
       <h1>Satu sistem untuk <b>seluruh kerja guru.</b></h1>
-      <p class="lead">Murid, PBD, peperiksaan, imbas OMR dengan telefon, kutipan yuran kelas, minit mesyuarat dan OPR — dalam satu aplikasi. Data kekal dalam komputer anda.</p>
+      <p class="lead">Murid, PBD, peperiksaan, imbas OMR dengan telefon, murid pemulihan, kutipan yuran kelas, minit mesyuarat dan OPR — dalam satu aplikasi. Data kekal dalam komputer anda.</p>
       <div class="cta">
         <a class="btn gold" href="#muat-turun"><?= ic('down') ?> Muat turun &amp; cuba percuma 60 hari</a>
         <a class="btn ghost" href="#beli">Beli lesen — dari <?= e(rm($minPrice)) ?></a>
@@ -123,12 +128,15 @@ $shots = [
     <div class="grid g3">
       <div class="card feat"><div class="ic"><?= ic('omr') ?></div><h3>Imbas OMR dengan telefon</h3><p>Cetak borang bernama, ambil gambar dengan kamera telefon. Markah dan analisis item keluar serta-merta. Tiada apl perlu dipasang.</p></div>
       <div class="card feat"><div class="ic"><?= ic('pbd') ?></div><h3>PBD tanpa pening</h3><p>Grid TP1–TP6 sekelas, taburan TP dan eksport Excel yang mesra sistem KPM.</p></div>
-      <div class="card feat"><div class="ic"><?= ic('target') ?></div><h3>Analisis Sasaran <span class="tag">ADVANCE</span></h3><p>TOV · OTR · ETR, headcount gred A–E dan senarai murid perlu intervensi — dikira automatik.</p></div>
-      <div class="card feat"><div class="ic"><?= ic('yuran') ?></div><h3>Kelas Saya <span class="tag">ADVANCE</span></h3><p>Untuk guru kelas: tanda murid pemulihan, rekod kutipan yuran dan cetak resit rasmi bernombor siri.</p></div>
+      <div class="card feat"><div class="ic"><?= ic('target') ?></div><h3>Analisis Sasaran <span class="tag">ADVANCE</span></h3><p>TOV · OTR · ETR dalam peratus atau ikut TP untuk Tahap 1, headcount dan senarai murid perlu intervensi — dikira automatik.</p></div>
+      <div class="card feat"><div class="ic"><?= ic('yuran') ?></div><h3>Kelas Saya <span class="tag">ADVANCE</span></h3><p>Untuk guru kelas: rekod kutipan yuran, cetak resit rasmi bernombor siri, penerima bantuan dan PAJSK.</p></div>
       <div class="card feat"><div class="ic"><?= ic('minit') ?></div><h3>Minit &amp; OPR <span class="tag">ADVANCE</span></h3><p>Minit mesyuarat format sekolah dan One Page Report siap cetak. Perkara berbangkit dibawa automatik.</p></div>
       <div class="card feat"><div class="ic"><?= ic('star') ?></div><h3>Anugerah Bintang &amp; kad</h3><p>Beri bintang dalam satu klik. Cetak kad matrik, tag meja dan penanda buku untuk setiap murid.</p></div>
       <div class="card feat"><div class="ic"><?= ic('jadual') ?></div><h3>Jadual &amp; peringatan</h3><p>Jadual waktu peribadi, acara dan tarikh akhir — notifikasi Windows sebelum waktunya tiba.</p></div>
       <div class="card feat"><div class="ic"><?= ic('send') ?></div><h3>Laporan ibu bapa</h3><p>Mesej WhatsApp siap ditaip untuk setiap murid (bintang &amp; purata PBD), atau cetak slip.</p></div>
+      <div class="card feat"><div class="ic"><?= ic('remed') ?></div><h3>Murid pemulihan <span class="tag new">BAHARU</span></h3><p>Mana-mana guru boleh menanda murid pemulihan BM atau Matematik. Guru Pemulihan dapat senarai merentas kelas dengan TP terkini.</p></div>
+      <div class="card feat"><div class="ic"><?= ic('kelas') ?></div><h3>Urus kelas &amp; murid <span class="tag new">BAHARU</span></h3><p>Namakan semula atau padam kelas, pindah murid, keluarkan murid berpindah sekolah dan pulihkan semula bila perlu.</p></div>
+      <div class="card feat"><div class="ic"><?= ic('print') ?></div><h3>Pratonton cetak <span class="tag new">BAHARU</span></h3><p>Lihat setiap halaman sebelum mencetak, pilih pencetak, bilangan salinan dan halaman — tanpa ralat pratonton Windows.</p></div>
       <div class="card feat"><div class="ic"><?= ic('lock') ?></div><h3>Data kekal di komputer anda</h3><p>Tiada pelayan menyimpan data murid. Sandaran ke USB atau Google Drive anda sendiri.</p></div>
     </div>
   </div>
@@ -288,6 +296,8 @@ $shots = [
       <details><summary>Di mana data murid disimpan?</summary><p>Dalam komputer anda sahaja. Kami tidak menyimpan sebarang data murid di pelayan kami. Anda boleh membuat sandaran ke USB atau Google Drive anda sendiri.</p></details>
       <details><summary>Adakah MyKlas menggantikan sistem KPM?</summary><p>Tidak. MyKlas melengkapkan kerja guru yang tidak disediakan oleh sistem KPM. Rekod rasmi (kehadiran, PAJSK dan lain-lain) tetap dikemas kini dalam sistem KPM. PBD boleh dieksport untuk memudahkan kemasukan.</p></details>
       <details><summary>Bagaimana imbasan OMR berfungsi tanpa apl?</summary><p>MyKlas memaparkan kod QR. Imbas dengan kamera telefon untuk membuka halaman imbasan dalam pelayar, kemudian ambil gambar borang. Telefon dan komputer mesti berada dalam Wi-Fi atau hotspot yang sama.</p></details>
+      <details><summary>Saya bukan guru kelas. Bolehkah saya tanda murid pemulihan?</summary><p>Boleh. Semua guru boleh menanda murid pemulihan di menu Murid &amp; Kelas. Jika anda Guru Pemulihan, pilih tugas itu dalam Profil untuk mendapat menu Murid Pemulihan bagi kelas yang anda jaga.</p></details>
+      <details><summary>Bagaimana mendapatkan versi terbaharu?</summary><p>Muat turun pemasang terbaharu di halaman ini dan pasang di atas versi lama. Data, key lesen dan tetapan anda kekal.</p></details>
       <details><summary>Bolehkah saya naik taraf dari Basic ke Advance?</summary><p>Boleh, dengan <?= e(rm($p['upgrade']['harga'])) ?> sahaja. Pilih "Naik taraf" dalam borang dan masukkan key Basic anda. Key yang sama dinaik taraf — tiada pemasangan semula.</p></details>
       <details><summary>Bolehkah saya pasang di dua komputer?</summary><p>Satu lesen untuk satu komputer. Jika anda menukar komputer, hubungi kami untuk memindahkan lesen.</p></details>
       <details><summary>Bagaimana jika saya tidak menerima key?</summary><p>Semak folder Spam / Promosi. Jika masih tiada, hubungi kami di <a href="mailto:<?= e(cfg()['admin_email']) ?>"><?= e(cfg()['admin_email']) ?></a><?php if ($s['whatsapp']): ?> atau <a href="<?= e(wa_link($s['whatsapp'], 'Salam, saya ingin bertanya tentang pesanan MyKlas saya.')) ?>" target="_blank" rel="noopener">WhatsApp</a><?php endif; ?> bersama nombor pesanan anda.</p></details>
